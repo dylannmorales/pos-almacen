@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+# Certificados, folios y claves nunca van al repositorio
+*.pfx
+*.p12
+*.pem
+*.key
+caf/
+certificados/
+respaldos/

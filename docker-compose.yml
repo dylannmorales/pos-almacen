@@ -1,0 +1,14 @@
+# Base de datos para desarrollo. En el almacén se instala PostgreSQL directo en el PC servidor.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pos
+      POSTGRES_PASSWORD: cambia-esta-clave
+      POSTGRES_DB: pos
+    ports:
+      - "5432:5432"
+    volumes:
+      - pos-datos:/var/lib/postgresql/data
+volumes:
+  pos-datos:
