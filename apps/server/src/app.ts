@@ -1,5 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import path from 'node:path';
 import { ZodError } from 'zod';
 import type { Config } from './config.js';
 import type { Pool } from './db/pool.js';
@@ -9,6 +11,12 @@ import { rutasAuth } from './rutas/auth.js';
 import { rutasUsuarios } from './rutas/usuarios.js';
 import { rutasProductos } from './rutas/productos.js';
 import { rutasBitacora } from './rutas/bitacora.js';
+import { rutasCaja } from './rutas/caja.js';
+import { rutasVentas } from './rutas/ventas.js';
+import { rutasReportes } from './rutas/reportes.js';
+import { rutasEmpresa } from './rutas/empresa.js';
+import { crearEmisor, type EmisorBoletas } from './servicios/boletas.js';
+import { crearProcesador, type ProcesadorPagos } from './servicios/pagos.js';
 
 export const COOKIE_SESION = 'pos_sesion';
 
@@ -19,6 +27,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     pool: Pool;
     config: Config;
+    emisor: EmisorBoletas;
+    procesadorPagos: ProcesadorPagos;
     requerirSesion: (req: FastifyRequest) => Promise<void>;
     requerirAdmin: (req: FastifyRequest) => Promise<void>;
   }
@@ -32,6 +42,8 @@ export async function crearApp(config: Config, pool: Pool): Promise<FastifyInsta
 
   app.decorate('pool', pool);
   app.decorate('config', config);
+  app.decorate('emisor', crearEmisor(config.BOLETA_PROVEEDOR));
+  app.decorate('procesadorPagos', crearProcesador(config.PAGO_PROVEEDOR));
   app.decorateRequest('usuario', null);
 
   // Solo se acepta JSON. Quitar text/plain obliga a que un formulario de otro sitio
@@ -50,7 +62,7 @@ export async function crearApp(config: Config, pool: Pool): Promise<FastifyInsta
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
-    reply.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'");
+    reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   });
 
   app.decorate('requerirSesion', async (req: FastifyRequest) => {
@@ -93,6 +105,19 @@ export async function crearApp(config: Config, pool: Pool): Promise<FastifyInsta
   await app.register(rutasUsuarios, { prefix: '/api/usuarios' });
   await app.register(rutasProductos, { prefix: '/api/productos' });
   await app.register(rutasBitacora, { prefix: '/api/bitacora' });
+  await app.register(rutasCaja, { prefix: '/api/caja' });
+  await app.register(rutasVentas, { prefix: '/api/ventas' });
+  await app.register(rutasReportes, { prefix: '/api/reportes' });
+  await app.register(rutasEmpresa, { prefix: '/api/empresa' });
+
+  // En producción el mismo servidor entrega la pantalla web compilada.
+  if (config.WEB_DIR) {
+    await app.register(fastifyStatic, { root: path.resolve(config.WEB_DIR), wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Ruta no encontrada', codigo: 'no_encontrado' });
+      return reply.sendFile('index.html');
+    });
+  }
 
   return app;
 }

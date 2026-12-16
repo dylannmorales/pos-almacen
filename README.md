@@ -4,17 +4,25 @@ Sistema de punto de venta para almacenes de barrio en Chile: venta con lector de
 
 Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa internet solo para emitir boletas y guardar respaldos.
 
-> **Estado:** en desarrollo. La fase 1 (base del servidor, usuarios, productos y stock) está lista. La pantalla de venta, el hardware y la boleta electrónica vienen en las siguientes fases.
+> **Estado:** el sistema funciona completo en **modo demostración**: venta, caja, inventario, reportes y bitácora sobre un servidor real con PostgreSQL. La emisión de boletas ante el SII, el cobro con terminal de pago y la impresora quedan **pendientes a la espera de un cliente**, porque requieren contratos y credenciales a nombre del almacén que los use. Mientras tanto, el sistema usa versiones simuladas de esos servicios, detrás de la misma interfaz que usarán los reales.
 
 ## Hoja de ruta
 
 | Fase | Contenido | Estado |
 | --- | --- | --- |
 | 1. Base | Servidor, base de datos, usuarios con contraseña y roles, productos, stock, bitácora | Lista |
-| 2. Venta y caja | Pantalla de venta para PC (teclas F1–F9), ventas, apertura y cierre de caja | Pendiente |
-| 3. Hardware | Impresora térmica ESC/POS, cajón de dinero, terminal de pago integrado | Pendiente |
-| 4. Boleta electrónica | Emisión vía proveedor autorizado por el SII, notas de crédito, cola sin internet | Pendiente |
-| 5. Piloto | Una caja vendiendo en un almacén real, respaldos automáticos | Pendiente |
+| 2. Venta y caja | Pantalla de venta para PC (teclas F1–F9), ventas, apertura y cierre de caja, reportes | En desarrollo |
+| 3. Hardware | Impresora térmica ESC/POS, cajón de dinero, terminal de pago integrado (Transbank o Getnet) | Pendiente, a la espera de cliente |
+| 4. Boleta electrónica | Emisión vía proveedor autorizado por el SII, notas de crédito, cola sin internet | Pendiente, a la espera de cliente |
+| 5. Piloto | Una caja vendiendo en un almacén real, respaldos automáticos | Pendiente, a la espera de cliente |
+
+### Qué necesita un almacén para activar las fases pendientes
+
+No hace falta cambiar código: cada servicio externo se elige con una variable de entorno, y hoy todas apuntan a la versión simulada.
+
+- **Boleta electrónica:** contratar un [proveedor autorizado por el SII](https://www.sii.cl/servicios_online/3785-proveedores_autorizados_be.html) e inscribirse como emisor. Se agrega su conector y se configuran su URL y clave de API.
+- **Pago con tarjeta:** pedir a Transbank o Getnet un terminal integrado conectado por USB o serial al PC de la caja.
+- **Impresora y cajón:** impresora térmica de 80 mm compatible con ESC/POS; el cajón se conecta a la impresora.
 
 ## Reglas chilenas que implementa
 

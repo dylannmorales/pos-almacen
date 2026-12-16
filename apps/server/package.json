@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^11.0.0",
     "@node-rs/argon2": "^2.2.2",
     "@pos/core": "^0.1.0",
     "dotenv": "^18.0.10",
