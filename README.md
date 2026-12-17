@@ -34,6 +34,15 @@ No hace falta cambiar código: cada servicio externo se elige con una variable d
 - **Pago con tarjeta:** pedir a Transbank o Getnet un terminal integrado conectado por USB o serial al PC de la caja.
 - **Impresora y cajón:** impresora térmica de 80 mm compatible con ESC/POS; el cajón se conecta a la impresora.
 
+## Cómo se hace una venta
+
+1. **Pendiente:** se registra la venta con los precios de la base, sin folio y sin tocar el stock.
+2. **Cobro:** con tarjeta, el terminal cobra sin ninguna transacción de la base abierta (el cliente puede tardar lo que quiera).
+3. **Confirmación:** en una transacción se toma el folio, se descuenta el stock y se anota en la bitácora. Si este paso falla después de cobrar, el cargo se reversa en el terminal y queda registrado.
+4. **Envío al SII:** la boleta queda en una bandeja de salida y se envía después de confirmar. Si no hay internet, la venta igual se completa y el envío se reintenta cada minuto.
+
+Los folios salen de un contador por tipo de documento dentro de la transacción: si algo falla, el folio vuelve y no quedan saltos. Anular una boleta emite una **nota de crédito** que la referencia, sin modificar la venta; la devolución se registra en la caja abierta, así un cierre ya hecho nunca cambia.
+
 ## Reglas chilenas que implementa
 
 - **IVA 19%:** precios con IVA incluido; neto e IVA se desglosan de modo que siempre suman el total.
@@ -132,9 +141,9 @@ npm test
 | POST | `/api/usuarios/yo/contrasena` | con sesión | Cambiar la propia contraseña |
 | GET | `/api/caja/actual` | con sesión | Turno abierto y lo vendido |
 | POST | `/api/caja/abrir` · `/api/caja/cerrar` | con sesión | Apertura con fondo y cierre con arqueo |
-| POST | `/api/ventas` | con sesión | Registrar una venta (precios desde la base) |
+| POST | `/api/ventas` | con sesión | Registrar una venta (precios desde la base; el cobro con tarjeta va fuera de la transacción) |
 | GET | `/api/ventas?fecha=` · `/api/ventas/:id` | admin · con sesión | Boletas del día y detalle |
-| POST | `/api/ventas/:id/anular` | admin | Anular con motivo; el stock vuelve |
+| POST | `/api/ventas/:id/anular` | admin | Anular con nota de crédito; el stock vuelve y la devolución se descuenta de la caja abierta |
 | GET | `/api/reportes/dia?fecha=` | admin | Totales, medios de pago, más vendidos, por hora |
 | GET | `/api/bitacora` | admin | Bitácora de auditoría |
 

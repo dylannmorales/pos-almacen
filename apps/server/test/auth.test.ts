@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLAVE, cookieDe, entrar, prepararEntorno, type Entorno } from './ayuda.js';
+import { CLAVE, configPruebas, cookieDe, entrar, prepararEntorno, type Entorno } from './ayuda.js';
+import { crearApp } from '../src/app.js';
 import { MAX_INTENTOS } from '../src/rutas/auth.js';
 
 let e: Entorno;
@@ -42,9 +43,35 @@ describe('inicio de sesión', () => {
       await e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'carla', password: 'mala' } });
     }
     const r = await e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'carla', password: CLAVE } });
-    expect(r.statusCode).toBe(423);
+    expect(r.statusCode).toBe(401);
     const { rows } = await e.pool.query("SELECT accion FROM bitacora WHERE accion = 'cuenta_bloqueada'");
     expect(rows).toHaveLength(1);
+  });
+
+  it('una cuenta bloqueada responde igual que un usuario que no existe', async () => {
+    const bloqueada = await e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'carla', password: CLAVE } });
+    const nadie = await e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'nadie', password: CLAVE } });
+    expect(bloqueada.statusCode).toBe(nadie.statusCode);
+    expect(bloqueada.json()).toEqual(nadie.json());
+  });
+
+  it('intentos simultáneos no se saltan el bloqueo', async () => {
+    await e.pool.query("INSERT INTO usuarios (usuario, nombre, rol, password_hash) SELECT 'dora', 'Dora', 'cajero', password_hash FROM usuarios WHERE usuario = 'beto'");
+    await Promise.all(
+      Array.from({ length: MAX_INTENTOS }, () => e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'dora', password: 'mala' } })),
+    );
+    const { rows } = await e.pool.query("SELECT (bloqueado_hasta > now()) IS TRUE AS bloqueada FROM usuarios WHERE usuario = 'dora'");
+    expect(rows[0].bloqueada).toBe(true);
+  });
+
+  it('limita los intentos de inicio de sesión por IP', async () => {
+    const app = await crearApp(configPruebas({ LOGIN_INTENTOS_POR_MINUTO: '3' }), e.pool);
+    const intento = () => app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'nadie', password: 'x' } });
+    for (let i = 0; i < 3; i++) expect((await intento()).statusCode).toBe(401);
+    const r = await intento();
+    expect(r.statusCode).toBe(429);
+    expect(r.json().codigo).toBe('demasiados_intentos');
+    await app.close();
   });
 
   it('cerrar sesión invalida la cookie', async () => {

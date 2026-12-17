@@ -16,6 +16,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@node-rs/argon2": "^2.2.2",
     "@pos/core": "^0.1.0",

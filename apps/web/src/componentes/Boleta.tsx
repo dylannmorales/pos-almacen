@@ -56,7 +56,7 @@ export function Boleta({ venta: v, empresa }: { venta: Venta; empresa: Empresa }
       ) : (
         v.codigo_autorizacion && <div>Autorización {v.codigo_autorizacion}</div>
       )}
-      {v.estado === 'anulada' && <div className="stamp">VENTA ANULADA<br />{v.motivo_anulacion}</div>}
+      {v.estado === 'anulada' && <div className="stamp">ANULADA CON NOTA DE CRÉDITO N.º {v.nota_credito_folio}<br />{v.motivo_anulacion}</div>}
       <div className="ted">{empresa.boleta.valida_ante_sii ? 'Timbre electrónico SII' : 'Aquí va el timbre electrónico del SII'}</div>
     </div>
     </div>

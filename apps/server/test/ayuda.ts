@@ -1,5 +1,5 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { crearApp } from '../src/app.js';
+import { crearApp, type Servicios } from '../src/app.js';
 import { leerConfig } from '../src/config.js';
 import { hashearContrasena } from '../src/auth/contrasenas.js';
 import { migrar } from '../src/db/migrar.js';
@@ -15,7 +15,7 @@ export interface Entorno {
 }
 
 /** Base de datos limpia, migrada, con un admin (ana) y una cajera (beto). */
-export async function prepararEntorno(): Promise<Entorno> {
+export async function prepararEntorno(servicios: Servicios = {}): Promise<Entorno> {
   const pool = crearPool(URL_PRUEBAS);
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrar(pool);
@@ -25,8 +25,7 @@ export async function prepararEntorno(): Promise<Entorno> {
        ('ana', 'Ana Admin', 'admin', $1), ('beto', 'Beto Cajero', 'cajero', $1)`,
     [hash],
   );
-  const config = leerConfig({ DATABASE_URL: URL_PRUEBAS, NODE_ENV: 'test', CAJA_ID: 'caja-prueba' });
-  const app = await crearApp(config, pool);
+  const app = await crearApp(configPruebas(), pool, servicios);
   return {
     app,
     pool,
@@ -36,6 +35,10 @@ export async function prepararEntorno(): Promise<Entorno> {
     },
   };
 }
+
+/** Configuración de pruebas. El límite por IP se sube porque todas las pruebas entran desde la misma. */
+export const configPruebas = (extra: Record<string, string> = {}) =>
+  leerConfig({ DATABASE_URL: URL_PRUEBAS, NODE_ENV: 'test', CAJA_ID: 'caja-prueba', LOGIN_INTENTOS_POR_MINUTO: '1000', ...extra });
 
 /** Inicia sesión y devuelve la cookie para las siguientes peticiones. */
 export async function entrar(app: FastifyInstance, usuario: string, password = CLAVE): Promise<string> {
