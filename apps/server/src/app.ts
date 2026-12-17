@@ -1,7 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
-import path from 'node:path';
 import { ZodError } from 'zod';
 import type { Config } from './config.js';
 import type { Pool } from './db/pool.js';
@@ -112,7 +111,7 @@ export async function crearApp(config: Config, pool: Pool): Promise<FastifyInsta
 
   // En producción el mismo servidor entrega la pantalla web compilada.
   if (config.WEB_DIR) {
-    await app.register(fastifyStatic, { root: path.resolve(config.WEB_DIR), wildcard: false });
+    await app.register(fastifyStatic, { root: config.WEB_DIR });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'Ruta no encontrada', codigo: 'no_encontrado' });
       return reply.sendFile('index.html');

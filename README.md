@@ -6,12 +6,22 @@ Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa interne
 
 > **Estado:** el sistema funciona completo en **modo demostración**: venta, caja, inventario, reportes y bitácora sobre un servidor real con PostgreSQL. La emisión de boletas ante el SII, el cobro con terminal de pago y la impresora quedan **pendientes a la espera de un cliente**, porque requieren contratos y credenciales a nombre del almacén que los use. Mientras tanto, el sistema usa versiones simuladas de esos servicios, detrás de la misma interfaz que usarán los reales.
 
+![Pantalla de venta](docs/capturas/01-venta.png)
+
+| Cobro con redondeo y vuelto | Boleta |
+| --- | --- |
+| ![Cobro](docs/capturas/03-cobrar.png) | ![Boleta](docs/capturas/04-boleta.png) |
+| **Reportes del día** | **Caja con arqueo** |
+| ![Reportes](docs/capturas/06-reportes.png) | ![Caja](docs/capturas/08-caja.png) |
+
+Más capturas en [docs/capturas](docs/capturas).
+
 ## Hoja de ruta
 
 | Fase | Contenido | Estado |
 | --- | --- | --- |
 | 1. Base | Servidor, base de datos, usuarios con contraseña y roles, productos, stock, bitácora | Lista |
-| 2. Venta y caja | Pantalla de venta para PC (teclas F1–F9), ventas, apertura y cierre de caja, reportes | En desarrollo |
+| 2. Venta y caja | Pantalla de venta para PC (teclas F1–F9), ventas, apertura y cierre de caja, reportes, usuarios | Lista |
 | 3. Hardware | Impresora térmica ESC/POS, cajón de dinero, terminal de pago integrado (Transbank o Getnet) | Pendiente, a la espera de cliente |
 | 4. Boleta electrónica | Emisión vía proveedor autorizado por el SII, notas de crédito, cola sin internet | Pendiente, a la espera de cliente |
 | 5. Piloto | Una caja vendiendo en un almacén real, respaldos automáticos | Pendiente, a la espera de cliente |
@@ -35,29 +45,50 @@ No hace falta cambiar código: cada servicio externo se elige con una variable d
 ## Tecnología
 
 - **TypeScript** en todo el proyecto, **Node.js 22**.
-- **Fastify** para la API y **PostgreSQL 16** para los datos.
+- **Fastify** para la API, **PostgreSQL 16** para los datos y **React** con **Vite** para la pantalla.
 - **Zod** para validar cada entrada, **Argon2id** para contraseñas.
 - **Vitest** con pruebas contra una base PostgreSQL real; **GitHub Actions** corre compilación, tipos, pruebas y auditoría de dependencias en cada cambio.
 
 ```
 packages/core   Reglas de negocio sin dependencias: EAN, IVA, redondeo, totales
-apps/server     API, base de datos, autenticación y bitácora
+apps/server     API, base de datos, autenticación, bitácora y servicios externos
+apps/web        Pantalla para PC en React: venta, productos, caja, reportes, usuarios
 ```
 
 ## Cómo correrlo
 
 Requisitos: Node.js 22 y PostgreSQL 16 (o Docker).
 
+### Probarlo con datos de ejemplo
+
 ```bash
 docker compose up -d          # base de datos de desarrollo
-cp .env.example .env          # y ajusta DATABASE_URL
+cp .env.example .env          # y ajusta DATABASE_URL si hace falta
 npm install
-npm run build
-npm run migrar                # crea las tablas
-npm run crear-admin -- ana "Ana Pérez"   # pide la contraseña sin mostrarla
-npm run datos-demo            # opcional: productos de ejemplo
-npm run dev                   # API en http://localhost:3000
+npm run demo                  # compila, carga un almacén de ejemplo y abre el servidor
 ```
+
+Abre http://localhost:3000 e ingresa con uno de los usuarios de ejemplo:
+
+| Usuario | Contraseña | Rol |
+| --- | --- | --- |
+| `camila` | `demo-cajera-123` | Cajera: vende, abre y cierra caja |
+| `jorge` | `demo-admin-123` | Administrador: además productos, stock, reportes, anulaciones y usuarios |
+
+`npm run datos-demo` borra la base y la vuelve a llenar; se niega a correr con `NODE_ENV=production`. Para regenerar las capturas: `npm run capturas` (usa Chrome; indica su ruta con la variable `CHROME`).
+
+### Instalarlo en un almacén
+
+```bash
+npm install && npm run build
+npm run migrar
+npm run crear-admin -- ana "Ana Pérez"   # pide la contraseña sin mostrarla
+npm start                                # pantalla y API en http://<ip-del-pc>:3000
+```
+
+### Desarrollo
+
+`npm run dev` levanta la API con recarga automática y `npm run dev:web` la pantalla en http://localhost:5173.
 
 Pruebas (necesitan una base vacía para pruebas; por defecto `postgres://pos:pos@localhost:5432/pos_test`, o define `DATABASE_URL_TEST`):
 
@@ -65,7 +96,7 @@ Pruebas (necesitan una base vacía para pruebas; por defecto `postgres://pos:pos
 npm test
 ```
 
-## API (fase 1)
+## API
 
 | Método | Ruta | Quién | Para qué |
 | --- | --- | --- | --- |
@@ -81,6 +112,12 @@ npm test
 | GET/POST/PATCH | `/api/usuarios` | admin | Administrar usuarios |
 | POST | `/api/usuarios/:id/contrasena` | admin | Restablecer contraseña |
 | POST | `/api/usuarios/yo/contrasena` | con sesión | Cambiar la propia contraseña |
+| GET | `/api/caja/actual` | con sesión | Turno abierto y lo vendido |
+| POST | `/api/caja/abrir` · `/api/caja/cerrar` | con sesión | Apertura con fondo y cierre con arqueo |
+| POST | `/api/ventas` | con sesión | Registrar una venta (precios desde la base) |
+| GET | `/api/ventas?fecha=` · `/api/ventas/:id` | admin · con sesión | Boletas del día y detalle |
+| POST | `/api/ventas/:id/anular` | admin | Anular con motivo; el stock vuelve |
+| GET | `/api/reportes/dia?fecha=` | admin | Totales, medios de pago, más vendidos, por hora |
 | GET | `/api/bitacora` | admin | Bitácora de auditoría |
 
 ## Seguridad

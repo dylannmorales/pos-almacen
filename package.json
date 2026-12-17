@@ -10,16 +10,21 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w @pos/core && npm run build -w @pos/server && npm run build -w @pos/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "dev": "npm run dev -w @pos/server",
+    "dev:web": "npm run dev -w @pos/web",
+    "start": "npm run start -w @pos/server",
     "migrar": "npm run migrar -w @pos/server",
     "crear-admin": "npm run crear-admin -w @pos/server",
-    "datos-demo": "npm run datos-demo -w @pos/server"
+    "datos-demo": "npm run datos-demo -w @pos/server",
+    "demo": "npm run build && npm run datos-demo && npm start",
+    "capturas": "node herramientas/capturas.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "puppeteer-core": "^26.2.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

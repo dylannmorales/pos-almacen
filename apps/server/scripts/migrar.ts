@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/entorno.js';
 import { leerConfig } from '../src/config.js';
 import { migrar } from '../src/db/migrar.js';
 import { crearPool } from '../src/db/pool.js';

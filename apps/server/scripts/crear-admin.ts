@@ -3,7 +3,7 @@
  * y sin dejarla en el historial de comandos.
  *   npm run crear-admin -- <usuario> "<Nombre Apellido>"
  */
-import 'dotenv/config';
+import '../src/entorno.js';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { hashearContrasena, validarContrasena } from '../src/auth/contrasenas.js';
