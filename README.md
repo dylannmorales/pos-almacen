@@ -6,6 +6,8 @@ Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa interne
 
 > **Estado:** el sistema funciona completo en **modo demostración**: venta, caja, inventario, reportes y bitácora sobre un servidor real con PostgreSQL. La emisión de boletas ante el SII, el cobro con terminal de pago y la impresora quedan **pendientes a la espera de un cliente**, porque requieren contratos y credenciales a nombre del almacén que los use. Mientras tanto, el sistema usa versiones simuladas de esos servicios, detrás de la misma interfaz que usarán los reales.
 
+![Una venta completa: escanear, cobrar en efectivo y boleta](docs/venta.gif)
+
 ![Pantalla de venta](docs/capturas/01-venta.png)
 
 | Cobro con redondeo y vuelto | Boleta |
@@ -15,6 +17,21 @@ Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa interne
 | ![Reportes](docs/capturas/06-reportes.png) | ![Caja](docs/capturas/08-caja.png) |
 
 Más capturas en [docs/capturas](docs/capturas).
+
+## Decisiones técnicas
+
+| Decisión | Por qué |
+| --- | --- |
+| **Servidor local en el PC del almacén**, no en la nube | Un almacén no puede dejar de vender porque se cayó internet. Internet solo se usa para enviar boletas al SII y respaldos. |
+| **TypeScript de punta a punta** (Node.js, Fastify, React) | Un solo lenguaje y tipos compartidos entre la API y la pantalla. Las reglas de negocio viven en `packages/core`, sin dependencias, y se prueban aisladas. |
+| **PostgreSQL** con migraciones SQL propias | Transacciones, restricciones y triggers hacen cumplir las reglas en la base, no solo en el código: por ejemplo, la bitácora no se puede editar ni borrar. El stock sí puede quedar negativo a propósito, porque un error de inventario no debe impedir vender. |
+| **La venta en tres pasos:** pendiente, cobro, confirmación | El cobro con tarjeta puede tardar y fallar, así que nunca ocurre con una transacción abierta. Si la confirmación falla después de cobrar, el cargo se reversa y queda registrado. [Detalle](#cómo-se-hace-una-venta). |
+| **Bandeja de salida al SII** con reintentos | La venta se completa aunque no haya internet (modo contingencia) y la boleta se envía después. El folio se toma dentro de la transacción, así no quedan saltos. |
+| **Anular emite una nota de crédito** (DTE 61) | La venta original nunca se modifica, como exige el SII, y la devolución entra en la caja abierta: un cierre de caja ya hecho no cambia. |
+| **Servicios externos detrás de interfaces** (`EmisorBoletas`, `ProcesadorPagos`) | Hoy usan versiones simuladas. Conectar un proveedor SII real o un terminal Transbank/Getnet es agregar una implementación y cambiar una variable de entorno, sin tocar la venta. |
+| **Seguridad desde el inicio** | Contraseñas con Argon2id (parámetros OWASP), bloqueo tras intentos fallidos, sesiones con cookie `httpOnly` y solo su hash en la base, validación de cada entrada con Zod y precios siempre leídos de la base. [SECURITY.md](SECURITY.md). |
+| **Reglas chilenas con pruebas** | IVA 19%, redondeo del efectivo (Ley 20.956) y dígito verificador EAN tienen pruebas unitarias; la API tiene pruebas de integración contra una base real. |
+| **CI con dos bases**: PostgreSQL 16 y PGlite | GitHub Actions compila, revisa tipos, corre las pruebas en PostgreSQL y en PGlite (la base integrada de la demo) y audita dependencias en cada cambio. Así la demo sin Docker usa exactamente el mismo código. |
 
 ## Hoja de ruta
 
@@ -102,7 +119,7 @@ npm install
 npm run demo:postgres         # compila, carga el almacén de ejemplo y abre el servidor
 ```
 
-`npm run datos-demo` borra la base y la vuelve a llenar; se niega a correr con `NODE_ENV=production`. Para regenerar las capturas: `npm run capturas` (usa Chrome; indica su ruta con la variable `CHROME`).
+`npm run datos-demo` borra la base y la vuelve a llenar; se niega a correr con `NODE_ENV=production`. Para regenerar las capturas: `npm run capturas`, y el GIF de la venta: `npm run gif` (usan Chrome; indica su ruta con la variable `CHROME`, y el GIF necesita ffmpeg).
 
 ### Instalarlo en un almacén
 
