@@ -1,1 +1,125 @@
-# pos-almacen
+# POS Almacén
+
+Sistema de punto de venta para almacenes de barrio en Chile: venta con lector de código de barras, boleta electrónica válida ante el SII, pago con tarjeta en terminal integrado, caja con arqueo, inventario y bitácora de auditoría.
+
+Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa internet solo para emitir boletas y guardar respaldos.
+
+> **Estado:** el sistema funciona completo en **modo demostración**: venta, caja, inventario, reportes y bitácora sobre un servidor real con PostgreSQL. La emisión de boletas ante el SII, el cobro con terminal de pago y la impresora quedan **pendientes a la espera de un cliente**, porque requieren contratos y credenciales a nombre del almacén que los use. Mientras tanto, el sistema usa versiones simuladas de esos servicios, detrás de la misma interfaz que usarán los reales.
+
+![Pantalla de venta](docs/capturas/01-venta.png)
+
+| Cobro con redondeo y vuelto | Boleta |
+| --- | --- |
+| ![Cobro](docs/capturas/03-cobrar.png) | ![Boleta](docs/capturas/04-boleta.png) |
+| **Reportes del día** | **Caja con arqueo** |
+| ![Reportes](docs/capturas/06-reportes.png) | ![Caja](docs/capturas/08-caja.png) |
+
+Más capturas en [docs/capturas](docs/capturas).
+
+## Hoja de ruta
+
+| Fase | Contenido | Estado |
+| --- | --- | --- |
+| 1. Base | Servidor, base de datos, usuarios con contraseña y roles, productos, stock, bitácora | Lista |
+| 2. Venta y caja | Pantalla de venta para PC (teclas F1–F9), ventas, apertura y cierre de caja, reportes, usuarios | Lista |
+| 3. Hardware | Impresora térmica ESC/POS, cajón de dinero, terminal de pago integrado (Transbank o Getnet) | Pendiente, a la espera de cliente |
+| 4. Boleta electrónica | Emisión vía proveedor autorizado por el SII, notas de crédito, cola sin internet | Pendiente, a la espera de cliente |
+| 5. Piloto | Una caja vendiendo en un almacén real, respaldos automáticos | Pendiente, a la espera de cliente |
+
+### Qué necesita un almacén para activar las fases pendientes
+
+No hace falta cambiar código: cada servicio externo se elige con una variable de entorno, y hoy todas apuntan a la versión simulada.
+
+- **Boleta electrónica:** contratar un [proveedor autorizado por el SII](https://www.sii.cl/servicios_online/3785-proveedores_autorizados_be.html) e inscribirse como emisor. Se agrega su conector y se configuran su URL y clave de API.
+- **Pago con tarjeta:** pedir a Transbank o Getnet un terminal integrado conectado por USB o serial al PC de la caja.
+- **Impresora y cajón:** impresora térmica de 80 mm compatible con ESC/POS; el cajón se conecta a la impresora.
+
+## Reglas chilenas que implementa
+
+- **IVA 19%:** precios con IVA incluido; neto e IVA se desglosan de modo que siempre suman el total.
+- **Redondeo del efectivo (Ley 20.956):** totales terminados en 1–5 bajan a la decena, 6–9 suben. Con tarjeta se cobra exacto.
+- **Códigos EAN-13 y EAN-8:** se valida el dígito verificador, así un código mal leído se rechaza en vez de agregar otro producto.
+- **Venta de alcohol (Ley 19.925):** los productos se marcan como alcohólicos para pedir confirmación de mayoría de edad en caja.
+- **Productos pesables:** stock y venta por kilo con hasta 3 decimales; los productos por unidad solo aceptan cantidades enteras.
+
+## Tecnología
+
+- **TypeScript** en todo el proyecto, **Node.js 22**.
+- **Fastify** para la API, **PostgreSQL 16** para los datos y **React** con **Vite** para la pantalla.
+- **Zod** para validar cada entrada, **Argon2id** para contraseñas.
+- **Vitest** con pruebas contra una base PostgreSQL real; **GitHub Actions** corre compilación, tipos, pruebas y auditoría de dependencias en cada cambio.
+
+```
+packages/core   Reglas de negocio sin dependencias: EAN, IVA, redondeo, totales
+apps/server     API, base de datos, autenticación, bitácora y servicios externos
+apps/web        Pantalla para PC en React: venta, productos, caja, reportes, usuarios
+```
+
+## Cómo correrlo
+
+Requisitos: Node.js 22 y PostgreSQL 16 (o Docker).
+
+### Probarlo con datos de ejemplo
+
+```bash
+docker compose up -d          # base de datos de desarrollo
+cp .env.example .env          # y ajusta DATABASE_URL si hace falta
+npm install
+npm run demo                  # compila, carga un almacén de ejemplo y abre el servidor
+```
+
+Abre http://localhost:3000 e ingresa con uno de los usuarios de ejemplo:
+
+| Usuario | Contraseña | Rol |
+| --- | --- | --- |
+| `camila` | `demo-cajera-123` | Cajera: vende, abre y cierra caja |
+| `jorge` | `demo-admin-123` | Administrador: además productos, stock, reportes, anulaciones y usuarios |
+
+`npm run datos-demo` borra la base y la vuelve a llenar; se niega a correr con `NODE_ENV=production`. Para regenerar las capturas: `npm run capturas` (usa Chrome; indica su ruta con la variable `CHROME`).
+
+### Instalarlo en un almacén
+
+```bash
+npm install && npm run build
+npm run migrar
+npm run crear-admin -- ana "Ana Pérez"   # pide la contraseña sin mostrarla
+npm start                                # pantalla y API en http://<ip-del-pc>:3000
+```
+
+### Desarrollo
+
+`npm run dev` levanta la API con recarga automática y `npm run dev:web` la pantalla en http://localhost:5173.
+
+Pruebas (necesitan una base vacía para pruebas; por defecto `postgres://pos:pos@localhost:5432/pos_test`, o define `DATABASE_URL_TEST`):
+
+```bash
+npm test
+```
+
+## API
+
+| Método | Ruta | Quién | Para qué |
+| --- | --- | --- | --- |
+| POST | `/api/auth/login` | todos | Iniciar sesión |
+| POST | `/api/auth/logout` | con sesión | Cerrar sesión |
+| GET | `/api/auth/yo` | con sesión | Usuario actual |
+| GET | `/api/productos?q=&stock_bajo=true` | con sesión | Buscar productos |
+| GET | `/api/productos/codigo/:codigo` | con sesión | Producto escaneado |
+| POST | `/api/productos` | admin | Crear producto (con stock inicial) |
+| PATCH | `/api/productos/:id` | admin | Editar precio, nombre, mínimo, etc. |
+| POST | `/api/productos/:id/stock` | admin | Ingreso de mercadería o ajuste con motivo |
+| GET | `/api/productos/:id/movimientos` | admin | Historial de stock |
+| GET/POST/PATCH | `/api/usuarios` | admin | Administrar usuarios |
+| POST | `/api/usuarios/:id/contrasena` | admin | Restablecer contraseña |
+| POST | `/api/usuarios/yo/contrasena` | con sesión | Cambiar la propia contraseña |
+| GET | `/api/caja/actual` | con sesión | Turno abierto y lo vendido |
+| POST | `/api/caja/abrir` · `/api/caja/cerrar` | con sesión | Apertura con fondo y cierre con arqueo |
+| POST | `/api/ventas` | con sesión | Registrar una venta (precios desde la base) |
+| GET | `/api/ventas?fecha=` · `/api/ventas/:id` | admin · con sesión | Boletas del día y detalle |
+| POST | `/api/ventas/:id/anular` | admin | Anular con motivo; el stock vuelve |
+| GET | `/api/reportes/dia?fecha=` | admin | Totales, medios de pago, más vendidos, por hora |
+| GET | `/api/bitacora` | admin | Bitácora de auditoría |
+
+## Seguridad
+
+Ver [SECURITY.md](SECURITY.md).
