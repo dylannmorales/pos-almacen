@@ -57,6 +57,8 @@ apps/web        Pantalla para PC en React: venta, productos, caja, reportes, usu
 
 ## Cómo correrlo
 
+Hay dos formas de probarlo, con los mismos datos de ejemplo: sin instalar nada más que Node.js, o con Docker.
+
 ### Probarlo en cualquier PC (Windows, Mac o Linux), sin Docker
 
 Solo necesita **Node.js 22 o más nuevo**. La demostración trae PostgreSQL integrado ([PGlite](https://pglite.dev)), así que no hay que instalar una base de datos.
@@ -80,9 +82,9 @@ npm run demo
 
 Para cerrar, `Ctrl + C` en la ventana. Los datos quedan en la carpeta `.demo-db` y siguen ahí la próxima vez; `npm run demo -- --reiniciar` vuelve a cargar el almacén de ejemplo desde cero. La demo solo se abre en ese PC, no en la red. Si el puerto 3000 está ocupado: `set PORT=3001` (Windows) antes de `npm run demo`.
 
-### Probarlo con PostgreSQL
+### Probarlo con Docker (o PostgreSQL instalado)
 
-Requisitos: Node.js 22 y PostgreSQL 16 (o Docker).
+Requisitos: Node.js 22 y Docker, o PostgreSQL 16 instalado en el PC.
 
 ```bash
 docker compose up -d          # base de datos de desarrollo
