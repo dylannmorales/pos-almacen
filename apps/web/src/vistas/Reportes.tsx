@@ -22,13 +22,17 @@ const ACCIONES: Record<string, string> = {
   producto_creado: 'Creó un producto', producto_modificado: 'Modificó un producto', stock_ingresado: 'Ingresó stock',
   stock_ajustado: 'Ajustó stock', usuario_creado: 'Creó un usuario', usuario_modificado: 'Modificó un usuario',
   contrasena_cambiada: 'Cambió su contraseña', contrasena_restablecida: 'Restableció una contraseña',
+  login_bloqueado: 'Intento de ingreso con la cuenta bloqueada', pago_reversado: 'Venta no completada, cargo reversado',
+  reversa_pendiente: 'Venta no completada: falta reversar el cargo en el terminal', reembolso_tarjeta: 'Devolvió el pago a la tarjeta',
+  reembolso_pendiente: 'Falta devolver el pago a la tarjeta en el terminal',
 };
 
 function describir(b: FilaBitacora): string {
   const d = b.detalle as Record<string, number | string>;
   const base = ACCIONES[b.accion] ?? b.accion;
   if (b.accion === 'venta') return `${base}: boleta ${d.folio}, ${pesos(Number(d.total))}${d.alcohol_18 ? ', confirmó 18+' : ''}`;
-  if (b.accion === 'venta_anulada') return `${base} ${d.folio}: ${d.motivo}`;
+  if (b.accion === 'venta_anulada') return `${base} ${d.folio}${d.nota_credito ? ` con nota de crédito ${d.nota_credito}` : ''}: ${d.motivo}`;
+  if (b.accion === 'pago_reversado' || b.accion === 'reversa_pendiente') return `${base}: ${pesos(Number(d.monto))}, autorización ${d.codigo_autorizacion}`;
   if (b.accion === 'caja_abierta') return `${base} con ${pesos(Number(d.fondo_inicial))}`;
   if (b.accion === 'caja_cerrada') return `${base}, diferencia ${pesos(Number(d.diferencia))}`;
   return base;
@@ -61,8 +65,12 @@ export function Reportes({ ctx }: { ctx: Contexto }) {
   const confirmarAnulacion = async () => {
     if (!anular) return;
     try {
-      await api.post(`/ventas/${anular.id}/anular`, { motivo });
-      avisar(`Boleta ${anular.folio} anulada`);
+      const v = await api.post<Venta>(`/ventas/${anular.id}/anular`, { motivo });
+      if (v.reembolso_estado === 'pendiente') {
+        avisar(`Nota de crédito ${v.nota_credito_folio} emitida. Falta devolver ${pesos(v.monto_devuelto ?? 0)} al cliente por ${MEDIOS[v.medio_pago]}`, true);
+      } else {
+        avisar(`Boleta ${anular.folio} anulada con la nota de crédito ${v.nota_credito_folio}`);
+      }
       setAnular(null);
       setMotivo('');
       await Promise.all([cargar(), ctx.recargarProductos(), ctx.recargarTurno()]);
@@ -187,7 +195,7 @@ export function Reportes({ ctx }: { ctx: Contexto }) {
       )}
       {anular && (
         <Modal titulo={`Anular boleta n.º ${anular.folio}`} alCerrar={() => setAnular(null)}>
-          <p>Se emite una nota de crédito por {pesos(anular.a_cobrar)} y los productos vuelven al stock. Queda registrado en la bitácora.</p>
+          <p>Se emite una nota de crédito por {pesos(anular.a_cobrar)} y los productos vuelven al stock. La devolución se registra en la caja abierta y queda en la bitácora.</p>
           <label htmlFor="mo">Motivo</label>
           <input id="mo" autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void confirmarAnulacion(); } }} />
           <div className="mfoot"><button onClick={() => setAnular(null)}>Volver</button><button className="pri" onClick={confirmarAnulacion}>Anular boleta</button></div>

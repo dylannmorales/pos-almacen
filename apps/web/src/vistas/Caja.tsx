@@ -71,6 +71,10 @@ export function Caja({ ctx }: { ctx: Contexto }) {
                 {Object.entries(t.por_medio).sort((x, y) => y[1] - x[1]).map(([m, v]) => (
                   <div key={m}><span>{MEDIOS[m]}</span><span className="num">{pesos(v)}</span></div>
                 ))}
+                {t.devoluciones > 0 && (
+                  <div><span>Devoluciones ({t.devoluciones} {t.devoluciones === 1 ? 'nota de crédito' : 'notas de crédito'})</span><span className="num">−{pesos(t.total_devuelto)}</span></div>
+                )}
+                {t.efectivo_devuelto > 0 && t.efectivo_devuelto !== t.total_devuelto && <div><span>Efectivo devuelto</span><span className="num">−{pesos(t.efectivo_devuelto)}</span></div>}
                 <div><b>Efectivo esperado en caja</b><b className="num">{pesos(t.efectivo_esperado)}</b></div>
               </div>
             </section>

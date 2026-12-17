@@ -7,6 +7,8 @@ const esquema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CAJA_ID: z.string().min(1).default('caja-1'),
   SESION_HORAS: z.coerce.number().positive().max(24).default(12),
+  // Intentos de inicio de sesión por minuto desde una misma IP, sumando todos los usuarios.
+  LOGIN_INTENTOS_POR_MINUTO: z.coerce.number().int().positive().default(10),
   // Servicios externos. Mientras no haya un cliente con contrato, son simulados.
   BOLETA_PROVEEDOR: z.enum(['simulado']).default('simulado'),
   PAGO_PROVEEDOR: z.enum(['simulado']).default('simulado'),

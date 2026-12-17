@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { ZodError } from 'zod';
 import type { Config } from './config.js';
@@ -14,7 +15,7 @@ import { rutasCaja } from './rutas/caja.js';
 import { rutasVentas } from './rutas/ventas.js';
 import { rutasReportes } from './rutas/reportes.js';
 import { rutasEmpresa } from './rutas/empresa.js';
-import { crearEmisor, type EmisorBoletas } from './servicios/boletas.js';
+import { crearEmisor, enviarPendientes, type EmisorBoletas } from './servicios/boletas.js';
 import { crearProcesador, type ProcesadorPagos } from './servicios/pagos.js';
 
 export const COOKIE_SESION = 'pos_sesion';
@@ -33,7 +34,16 @@ declare module 'fastify' {
   }
 }
 
-export async function crearApp(config: Config, pool: Pool): Promise<FastifyInstance> {
+/** Para pruebas: reemplaza el emisor o el procesador de pagos configurados. */
+export interface Servicios {
+  emisor?: EmisorBoletas;
+  procesadorPagos?: ProcesadorPagos;
+}
+
+/** Cada cuánto se reintenta enviar al SII lo que quedó pendiente (por ejemplo, sin internet). */
+const SEGUNDOS_REINTENTO_SII = 60;
+
+export async function crearApp(config: Config, pool: Pool, servicios: Servicios = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'body.password'] },
     bodyLimit: 256 * 1024,
@@ -41,8 +51,8 @@ export async function crearApp(config: Config, pool: Pool): Promise<FastifyInsta
 
   app.decorate('pool', pool);
   app.decorate('config', config);
-  app.decorate('emisor', crearEmisor(config.BOLETA_PROVEEDOR));
-  app.decorate('procesadorPagos', crearProcesador(config.PAGO_PROVEEDOR));
+  app.decorate('emisor', servicios.emisor ?? crearEmisor(config.BOLETA_PROVEEDOR));
+  app.decorate('procesadorPagos', servicios.procesadorPagos ?? crearProcesador(config.PAGO_PROVEEDOR));
   app.decorateRequest('usuario', null);
 
   // Solo se acepta JSON. Quitar text/plain obliga a que un formulario de otro sitio
@@ -50,6 +60,23 @@ export async function crearApp(config: Config, pool: Pool): Promise<FastifyInsta
   app.removeContentTypeParser('text/plain');
 
   await app.register(cookie);
+  // Límite por IP; solo se aplica a las rutas que lo piden (el inicio de sesión).
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: () =>
+      new ErrorApi(429, 'Demasiados intentos desde este equipo. Espera un minuto y vuelve a intentar', 'demasiados_intentos'),
+  });
+
+  if (config.NODE_ENV !== 'test') {
+    let reintento: NodeJS.Timeout | undefined;
+    app.addHook('onReady', async () => {
+      reintento = setInterval(() => {
+        enviarPendientes(pool, app.emisor).catch((e) => app.log.warn({ err: e }, 'Envío al SII pendiente'));
+      }, SEGUNDOS_REINTENTO_SII * 1000);
+      reintento.unref();
+    });
+    app.addHook('onClose', async () => clearInterval(reintento));
+  }
 
   app.addHook('onRequest', async (req) => {
     const token = req.cookies[COOKIE_SESION];

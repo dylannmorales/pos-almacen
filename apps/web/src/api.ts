@@ -51,10 +51,13 @@ export interface Venta {
   total: number; neto: number; iva: number; ajuste_redondeo: number; a_cobrar: number;
   recibido: number | null; vuelto: number | null; codigo_autorizacion: string | null;
   estado: 'emitida' | 'anulada'; motivo_anulacion: string | null; boleta_estado: string; lineas: LineaVendida[];
+  /** Si está anulada: la nota de crédito y si el dinero ya se devolvió. */
+  nota_credito_folio: number | null; monto_devuelto: number | null; reembolso_estado: 'hecho' | 'pendiente' | null;
 }
 export interface Turno {
   id: number; caja: string; abierto_en: string; abierto_por: string; fondo_inicial: number; ventas: number;
   total_vendido: number; efectivo_ventas: number; por_medio: Record<string, number>; efectivo_esperado: number;
+  devoluciones: number; total_devuelto: number; efectivo_devuelto: number;
 }
 export interface Empresa {
   razon_social: string; rut: string; giro: string; direccion: string; comuna: string;
