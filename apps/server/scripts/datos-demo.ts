@@ -8,6 +8,7 @@
  *   camila / demo-cajera-123  Cajera
  */
 import '../src/entorno.js';
+import { randomBytes } from 'node:crypto';
 import { calcularTotales, completarEan13, subtotalLinea, type MedioPago } from '@pos/core';
 import { hashearContrasena } from '../src/auth/contrasenas.js';
 import { leerConfig } from '../src/config.js';
@@ -69,6 +70,12 @@ await enTransaccion(pool, async (c: Cliente) => {
     [await hashearContrasena('demo-admin-123'), await hashearContrasena('demo-cajera-123')],
   );
   const [jorge, camila] = u.rows.map((r) => r.id) as [number, number];
+  // Otros cajeros de ejemplo: uno activo y uno desactivado, con claves al azar que nadie conoce.
+  await c.query(
+    `INSERT INTO usuarios (usuario, nombre, rol, password_hash, activo) VALUES
+       ('diego', 'Diego Fuentes', 'cajero', $1, true), ('paula', 'Paula Muñoz', 'cajero', $1, false)`,
+    [await hashearContrasena(randomBytes(16).toString('hex'))],
+  );
 
   const ids: { id: number; codigo: string; nombre: string; precio: number; pesable: boolean }[] = [];
   for (const [cod, nombre, cat, precio, stock, minimo, pesable = false, alcohol = false] of productos) {
@@ -85,7 +92,7 @@ await enTransaccion(pool, async (c: Cliente) => {
   const ahora = Date.now();
   const hoy9 = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }) + 'T09:00:00-03:00').getTime();
 
-  async function turno(inicio: number, fin: number, nVentas: number, cerrar: boolean) {
+  async function turno(inicio: number, fin: number, nVentas: number, cerrar: boolean, descuadre = 0) {
     const t = await c.query<{ id: number }>('INSERT INTO turnos_caja (caja, abierto_por, abierto_en, fondo_inicial) VALUES ($1, $2, $3, 50000) RETURNING id', [config.CAJA_ID, camila, new Date(inicio)]);
     const turnoId = t.rows[0]!.id;
     await c.query("INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'caja_abierta', 'turno', $4, $5)", [new Date(inicio), camila, config.CAJA_ID, turnoId, { fondo_inicial: 50000 }]);
@@ -124,16 +131,21 @@ await enTransaccion(pool, async (c: Cliente) => {
     }
     if (cerrar) {
       const esperado = 50000 + efectivo;
-      const contado = esperado - 200;
+      const contado = esperado + descuadre;
       await c.query('UPDATE turnos_caja SET cerrado_por = $2, cerrado_en = $3, efectivo_esperado = $4, efectivo_contado = $5, diferencia = $6 WHERE id = $1',
         [turnoId, camila, new Date(fin), esperado, contado, contado - esperado]);
       await c.query("INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'caja_cerrada', 'turno', $4, $5)",
-        [new Date(fin), camila, config.CAJA_ID, turnoId, { esperado, contado, diferencia: -200 }]);
+        [new Date(fin), camila, config.CAJA_ID, turnoId, { esperado, contado, diferencia: descuadre }]);
     }
   }
 
   const dia = 24 * 3600e3;
-  await turno(hoy9 - dia, hoy9 - dia + 11 * 3600e3, 30, true);
+  // Cinco días anteriores cerrados, con algún descuadre chico como en la vida real.
+  const dias: [number, number][] = [[24, 0], [27, 500], [19, 0], [25, -200], [18, 0]];
+  for (const [i, [n, descuadre]] of dias.entries()) {
+    const inicio = hoy9 - (5 - i) * dia;
+    await turno(inicio, inicio + 11 * 3600e3, n, true, descuadre);
+  }
   const finHoy = Math.max(hoy9 + 3600e3, Math.min(ahora - 60e3, hoy9 + 11 * 3600e3));
   await turno(hoy9, finHoy, 22, false);
   // Ventas de hoy quedan con fecha en el pasado aunque se cargue de madrugada.

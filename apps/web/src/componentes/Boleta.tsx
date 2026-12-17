@@ -3,6 +3,7 @@ import { cantidad, fechaHora, MEDIOS, pesos } from '../formato.ts';
 
 export function Boleta({ venta: v, empresa }: { venta: Venta; empresa: Empresa }) {
   return (
+    <div className="papel">
     <div className="receipt">
       <div className="c">
         <b>{empresa.razon_social.toUpperCase()}</b>
@@ -57,6 +58,7 @@ export function Boleta({ venta: v, empresa }: { venta: Venta; empresa: Empresa }
       )}
       {v.estado === 'anulada' && <div className="stamp">VENTA ANULADA<br />{v.motivo_anulacion}</div>}
       <div className="ted">{empresa.boleta.valida_ante_sii ? 'Timbre electrónico SII' : 'Aquí va el timbre electrónico del SII'}</div>
+    </div>
     </div>
   );
 }

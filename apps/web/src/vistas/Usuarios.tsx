@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ErrorApi, type Rol } from '../api.ts';
 import type { Contexto } from '../App.tsx';
 import { Modal } from '../componentes/Modal.tsx';
+import { iniciales } from '../formato.ts';
 import { useAvisos } from '../componentes/Avisos.tsx';
 
 interface FilaUsuario { id: number; usuario: string; nombre: string; rol: Rol; activo: boolean; bloqueado: boolean }
@@ -25,22 +26,32 @@ export function Usuarios({ ctx }: { ctx: Contexto }) {
 
   return (
     <main>
-      <div className="head"><h1>Usuarios</h1><button className="pri" onClick={() => setNuevo(true)}>Nuevo usuario</button></div>
-      <div className="panel scroll">
-        <table className="stack">
-          <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+      <div className="head">
+        <div className="titulo">
+          <h1>Usuarios</h1>
+          <p>Cada persona entra con su propia contraseña; todo lo que hace queda en la bitácora.</p>
+        </div>
+        <button className="pri" onClick={() => setNuevo(true)}>Nuevo usuario</button>
+      </div>
+      <div className="panel tabla scroll">
+        <table>
+          <thead><tr><th>Persona</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {lista.map((u) => (
               <tr key={u.id}>
-                <td>{u.nombre}{u.id === ctx.usuario.id && <span className="chip">tú</span>}</td>
-                <td className="num">{u.usuario}</td>
+                <td>
+                  <span className="persona-fila">
+                    <span className={`avatar${u.rol === 'admin' ? ' b' : ''}`}>{iniciales(u.nombre)}</span>
+                    <span><b>{u.nombre}</b>{u.id === ctx.usuario.id && <span className="tag gris">tú</span>}<small>@{u.usuario}</small></span>
+                  </span>
+                </td>
                 <td>{u.rol === 'admin' ? 'Administrador' : 'Cajero'}</td>
-                <td>{!u.activo ? <span className="chip bad">Desactivado</span> : u.bloqueado ? <span className="chip bad">Bloqueado</span> : <span className="chip">Activo</span>}</td>
+                <td>{!u.activo ? <span className="chip bad"><i />Desactivado</span> : u.bloqueado ? <span className="chip aviso"><i />Bloqueado</span> : <span className="chip ok"><i />Activo</span>}</td>
                 <td className="r">
                   {u.id !== ctx.usuario.id && (
                     <div className="acciones">
-                      <button onClick={() => setClave(u)}>Contraseña</button>
-                      <button onClick={() => cambiar(u, { activo: !u.activo })}>{u.activo ? 'Desactivar' : 'Activar'}</button>
+                      <button onClick={() => setClave(u)}>Cambiar contraseña</button>
+                      <button className="fantasma" onClick={() => cambiar(u, { activo: !u.activo })}>{u.activo ? 'Desactivar' : 'Activar'}</button>
                     </div>
                   )}
                 </td>

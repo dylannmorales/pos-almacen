@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, ErrorApi, type Producto } from '../api.ts';
 import type { Contexto } from '../App.tsx';
-import { cantidad, pesos } from '../formato.ts';
+import { cantidad, colorCategoria, pesos } from '../formato.ts';
+import { Icono } from '../componentes/Icono.tsx';
 import { Modal } from '../componentes/Modal.tsx';
 import { useAvisos } from '../componentes/Avisos.tsx';
 
@@ -17,28 +18,37 @@ export function Productos({ ctx }: { ctx: Contexto }) {
     (p) => (!bajo || p.stock_bajo) && (!t || p.nombre.toLowerCase().includes(t) || p.codigo.includes(t) || p.categoria.toLowerCase().includes(t)),
   );
 
+  const bajos = ctx.productos.filter((p) => p.stock_bajo).length;
   return (
     <main>
       <div className="head">
-        <h1>Productos</h1>
-        <input type="search" placeholder="Buscar por nombre, categoría o código" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="titulo">
+          <h1>Productos</h1>
+          <p>{ctx.productos.length} productos activos · {bajos} con stock bajo</p>
+        </div>
+        <div className="buscador">
+          <Icono nombre="buscar" tam={18} />
+          <input type="search" placeholder="Buscar producto o código" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
         <label className="check"><input type="checkbox" checked={bajo} onChange={(e) => setBajo(e.target.checked)} /> Solo stock bajo</label>
         {esAdmin && <button className="pri" onClick={() => setVentana({ tipo: 'editar', p: null })}>Nuevo producto</button>}
       </div>
-      <div className="panel scroll">
-        <table className="stack">
+      <div className="panel tabla scroll">
+        <table>
           <thead>
-            <tr><th>Código</th><th>Producto</th><th>Categoría</th><th className="r">Precio</th><th className="r">Stock</th><th className="r">Mínimo</th>{esAdmin && <th></th>}</tr>
+            <tr><th>Producto</th><th>Código</th><th>Categoría</th><th className="r">Precio</th><th className="r">Stock</th><th className="r">Mínimo</th>{esAdmin && <th></th>}</tr>
           </thead>
           <tbody>
             {lista.map((p) => (
               <tr key={p.id}>
-                <td className="num">{p.codigo}</td>
-                <td>{p.nombre}{p.es_alcohol && <span className="tag">18+</span>}{p.pesable && <span className="tag">kg</span>}</td>
-                <td>{p.categoria}</td>
-                <td className="r num">{pesos(p.precio)}</td>
-                <td className={`r num${p.stock_bajo ? ' warn' : ''}`}>{cantidad(p.stock)}</td>
-                <td className="r num">{cantidad(p.stock_minimo)}</td>
+                <td><b>{p.nombre}</b>{p.es_alcohol && <span className="tag">18+</span>}{p.pesable && <span className="tag gris">por kg</span>}</td>
+                <td className="num mut">{p.codigo}</td>
+                <td><span className="chip" style={{ color: colorCategoria(p.categoria) }}><i />{p.categoria}</span></td>
+                <td className="r num"><b>{pesos(p.precio)}</b></td>
+                <td className="r num">
+                  <span className={`chip ${p.stock_bajo ? 'bad' : 'ok'}`}>{cantidad(p.stock)}{p.pesable ? ' kg' : ''}</span>
+                </td>
+                <td className="r num mut">{cantidad(p.stock_minimo)}</td>
                 {esAdmin && (
                   <td className="r">
                     <div className="acciones">

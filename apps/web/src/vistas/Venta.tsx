@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Keybo
 import { calcularTotales, redondearEfectivo, validarCodigo } from '@pos/core';
 import { api, ErrorApi, type MedioPago, type Producto, type Venta as TVenta } from '../api.ts';
 import type { Contexto } from '../App.tsx';
-import { cantidad as fmtCant, MEDIOS, pesos } from '../formato.ts';
+import { cantidad as fmtCant, colorCategoria, MEDIOS, pesos } from '../formato.ts';
+import { Icono } from '../componentes/Icono.tsx';
 import { Modal } from '../componentes/Modal.tsx';
 import { Boleta } from '../componentes/Boleta.tsx';
 import { CodigoBarras } from '../componentes/CodigoBarras.tsx';
@@ -159,6 +160,7 @@ export function Venta({ ctx }: { ctx: Contexto }) {
     return (
       <main>
         <div className="panel locked">
+          <Icono nombre="candado" tam={40} />
           <h1>La caja está cerrada</h1>
           <p>Para vender, abre la caja e ingresa el fondo inicial de efectivo.</p>
           <button className="pri" onClick={() => ctx.ir('caja')}>Ir a abrir caja</button>
@@ -180,6 +182,8 @@ export function Venta({ ctx }: { ctx: Contexto }) {
       <section className="tk" aria-label="Venta actual">
         <div className="scanbar">
           <label htmlFor="scan" className="sr">Código de barras</label>
+          <div className="buscador">
+          <Icono nombre="codigo" tam={22} />
           <input
             id="scan"
             ref={scan}
@@ -195,6 +199,8 @@ export function Venta({ ctx }: { ctx: Contexto }) {
               }
             }}
           />
+          </div>
+          <span className="ayuda"><kbd>3*</kbd> varias unidades · <kbd>F3</kbd> buscar</span>
         </div>
         <div className="tkt">
           {lineas.length ? (
@@ -206,7 +212,7 @@ export function Venta({ ctx }: { ctx: Contexto }) {
                 {lineas.map((l, i) => (
                   <tr key={l.p.id + '-' + i} className={i === sel ? 'sel' : undefined} onClick={() => setSel(i)} onDoubleClick={() => { setSel(i); setVentana({ tipo: 'cantidad' }); }}>
                     <td className="r num">{i + 1}</td>
-                    <td className="num">{l.p.codigo}</td>
+                    <td className="num cod">{l.p.codigo}</td>
                     <td>{l.p.nombre}{l.p.es_alcohol && <span className="tag">18+</span>}</td>
                     <td className="r num"><b>{fmtCant(l.cantidad)}</b>{l.p.pesable && ' kg'}</td>
                     <td className="r num">{pesos(l.p.precio)}</td>
@@ -216,7 +222,11 @@ export function Venta({ ctx }: { ctx: Contexto }) {
               </tbody>
             </table>
           ) : (
-            <p className="empty big">Sin productos. Escanea el primero.</p>
+            <div className="vacio">
+              <Icono nombre="codigo" tam={56} />
+              <b>Lista para vender</b>
+              <span>Escanea un producto o presiona F3 para buscarlo por nombre.</span>
+            </div>
           )}
         </div>
       </section>
@@ -225,9 +235,9 @@ export function Venta({ ctx }: { ctx: Contexto }) {
           <div className="lt"><span>Total</span><span className="num">{fmtCant(articulos)} artículos · {lineas.length} líneas</span></div>
           <div className="lv num">{pesos(totales.total)}</div>
           <div className="lr num">
-            <span>Neto {pesos(totales.neto)}</span>
-            <span>IVA 19% {pesos(totales.iva)}</span>
-            <span>Efectivo {pesos(redondearEfectivo(totales.total))}</span>
+            <span>Neto<b>{pesos(totales.neto)}</b></span>
+            <span>IVA 19%<b>{pesos(totales.iva)}</b></span>
+            <span>En efectivo<b>{pesos(redondearEfectivo(totales.total))}</b></span>
           </div>
         </div>
         <button className="pri big" onClick={() => accion('cobrar')}><kbd>F2</kbd>Cobrar</button>
@@ -240,20 +250,20 @@ export function Venta({ ctx }: { ctx: Contexto }) {
             <small>Último producto</small>
             {ultimo ? (
               <>
-                <div>{ultimo.nombre}</div>
+                <div className="nom">{ultimo.nombre}</div>
                 <b className="num">{pesos(ultimo.precio)}</b>
                 <small className={ultimo.stock_bajo ? 'warn' : undefined}>Stock {fmtCant(ultimo.stock)}{ultimo.stock_bajo && ' · bajo'}</small>
               </>
             ) : (
-              <div>Aún no se escanea nada</div>
+              <div className="nom">Aún no se escanea nada</div>
             )}
           </div>
         </div>
-        <div className="panel">
+        <div className="panel rapidas">
           <h2>Teclas rápidas</h2>
           <div className="fav">
             {favoritos.map((p) => (
-              <button key={p.id} onClick={() => { agregar(p); enfocar(); }}>
+              <button key={p.id} style={{ ['--cat' as string]: colorCategoria(p.categoria) }} onClick={() => { agregar(p); enfocar(); }}>
                 <span>{p.nombre}</span>
                 <b className="num">{pesos(p.precio)}</b>
               </button>
@@ -430,7 +440,7 @@ function Cobrar({ lineas, total, alcohol, alCerrar, alTerminar }: {
       </div>
       <div className="due">
         <div><small>Total a cobrar</small><b className="num">{pesos(aCobrar)}</b></div>
-        {medio === 'efectivo' && aCobrar !== total && <small>Redondeo Ley 20.956: {pesos(aCobrar - total)}</small>}
+        {medio === 'efectivo' && aCobrar !== total && <div className="redondeo">Total {pesos(total)}<br />Redondeo Ley 20.956: {pesos(aCobrar - total)}</div>}
       </div>
       {medio === 'efectivo' ? (
         <>
@@ -440,10 +450,12 @@ function Cobrar({ lineas, total, alcohol, alCerrar, alTerminar }: {
           <div className="quick">
             {billetes.map((b) => (<button key={b} onClick={() => setRecibido(String(b))}>{pesos(b)}</button>))}
           </div>
-          <div className={`change num${vuelto < 0 ? ' warn' : ''}`}>{vuelto < 0 ? `Faltan ${pesos(-vuelto)}` : `Vuelto ${pesos(vuelto)}`}</div>
+          <div className={`change num${vuelto < 0 ? ' warn' : ''}`}>
+            <span>{vuelto < 0 ? 'Faltan' : 'Vuelto'}</span><b>{pesos(Math.abs(vuelto))}</b>
+          </div>
         </>
       ) : (
-        <p>Pasa la tarjeta por el terminal de pago. En modo demostración el pago se aprueba solo.</p>
+        <p className="change" style={{ display: 'block' }}>Pasa la tarjeta por el terminal de pago. En modo demostración el pago se aprueba solo.</p>
       )}
       <div className="mfoot">
         <button onClick={alCerrar}>Volver</button>

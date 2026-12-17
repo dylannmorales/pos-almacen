@@ -50,55 +50,62 @@ export function Caja({ ctx }: { ctx: Contexto }) {
 
   return (
     <main>
-      <div className="head"><h1>Caja</h1></div>
+      <div className="head">
+        <div className="titulo">
+          <h1>Caja</h1>
+          <p>{t ? `Turno abierto por ${t.abierto_por} a las ${hora(t.abierto_en)}` : 'La caja está cerrada'}</p>
+        </div>
+      </div>
       <div className="cols">
         {t ? (
           <>
             <section className="panel">
               <h2>Turno en curso</h2>
-              <table>
-                <tbody>
-                  <tr><td>Abierto por</td><td className="r">{t.abierto_por} a las {hora(t.abierto_en)}</td></tr>
-                  <tr><td>Fondo inicial</td><td className="r num">{pesos(t.fondo_inicial)}</td></tr>
-                  <tr><td>Ventas</td><td className="r num">{t.ventas}</td></tr>
-                  {Object.entries(t.por_medio).map(([m, v]) => (
-                    <tr key={m}><td>{MEDIOS[m]}</td><td className="r num">{pesos(v)}</td></tr>
-                  ))}
-                  <tr><td><b>Total vendido</b></td><td className="r num"><b>{pesos(t.total_vendido)}</b></td></tr>
-                  <tr><td><b>Efectivo esperado en caja</b></td><td className="r num"><b>{pesos(t.efectivo_esperado)}</b></td></tr>
-                </tbody>
-              </table>
+              <p className="sub">Lo vendido desde la apertura, por medio de pago.</p>
+              <div className="stats">
+                <div className="stat hero"><small>Total vendido</small><b className="num">{pesos(t.total_vendido)}</b></div>
+                <div className="stat"><small>Ventas</small><b className="num">{t.ventas}</b></div>
+              </div>
+              <div className="lista-medios">
+                <div><span>Fondo inicial</span><span className="num">{pesos(t.fondo_inicial)}</span></div>
+                {Object.entries(t.por_medio).sort((x, y) => y[1] - x[1]).map(([m, v]) => (
+                  <div key={m}><span>{MEDIOS[m]}</span><span className="num">{pesos(v)}</span></div>
+                ))}
+                <div><b>Efectivo esperado en caja</b><b className="num">{pesos(t.efectivo_esperado)}</b></div>
+              </div>
             </section>
             <section className="panel">
               <h2>Cerrar caja (arqueo)</h2>
+              <p className="sub">Cuenta el efectivo del cajón y compáralo con lo esperado.</p>
               <div className="form">
                 <div className="full"><label htmlFor="ec">Efectivo contado</label><input id="ec" inputMode="numeric" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder={pesos(t.efectivo_esperado)} /></div>
                 <div className="full"><label htmlFor="no">Notas (opcional)</label><input id="no" value={notas} onChange={(e) => setNotas(e.target.value)} /></div>
               </div>
               {diferencia !== null && (
-                <p className={`change num${diferencia !== 0 ? ' warn' : ''}`}>
-                  {diferencia === 0 ? 'Cuadra exacto' : `${diferencia > 0 ? 'Sobrante' : 'Faltante'} ${pesos(Math.abs(diferencia))}`}
-                </p>
+                <div className={`change num${diferencia !== 0 ? ' warn' : ''}`}>
+                  <span>{diferencia === 0 ? 'Cuadra exacto' : diferencia > 0 ? 'Sobrante' : 'Faltante'}</span>
+                  <b>{pesos(Math.abs(diferencia))}</b>
+                </div>
               )}
               <div className="err" role="alert">{error}</div>
-              <button className="dark big" onClick={cerrar}>Cerrar caja</button>
+              <button className="dark big" style={{ width: '100%' }} onClick={cerrar}>Cerrar caja</button>
             </section>
           </>
         ) : (
           <section className="panel">
             <h2>Abrir caja</h2>
-            <p>Ingresa el efectivo con que parte el turno (sencillo para dar vuelto).</p>
+            <p className="sub">Ingresa el efectivo con que parte el turno (sencillo para dar vuelto).</p>
             <label htmlFor="fi">Fondo inicial</label>
             <input id="fi" autoFocus inputMode="numeric" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="$50.000" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void abrir(); } }} />
             <div className="err" role="alert">{error}</div>
-            <button className="pri big" onClick={abrir}>Abrir caja</button>
+            <button className="pri big" style={{ width: '100%' }} onClick={abrir}>Abrir caja</button>
           </section>
         )}
       </div>
-      <section className="panel scroll">
-        <h2>Cierres anteriores</h2>
+      <section className="panel tabla scroll">
+        <div className="cab"><h2>Cierres anteriores</h2></div>
         {cierres.length ? (
-          <table className="stack">
+          <table>
             <thead><tr><th>Cierre</th><th>Caja</th><th>Cerró</th><th className="r">Vendido</th><th className="r">Esperado</th><th className="r">Contado</th><th className="r">Diferencia</th></tr></thead>
             <tbody>
               {cierres.map((c) => (
@@ -106,7 +113,9 @@ export function Caja({ ctx }: { ctx: Contexto }) {
                   <td>{fechaHora(c.cerrado_en)}</td><td>{c.caja}</td><td>{c.cerrado_por}</td>
                   <td className="r num">{pesos(c.total_vendido)}</td><td className="r num">{pesos(c.efectivo_esperado)}</td>
                   <td className="r num">{pesos(c.efectivo_contado)}</td>
-                  <td className={`r num${c.diferencia ? ' warn' : ''}`}>{pesos(c.diferencia)}</td>
+                  <td className="r num">
+                    <span className={`chip ${c.diferencia === 0 ? 'ok' : c.diferencia > 0 ? 'aviso' : 'bad'}`}>{c.diferencia === 0 ? 'Cuadra' : pesos(c.diferencia)}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
