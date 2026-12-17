@@ -19,7 +19,8 @@
     "migrar": "npm run migrar -w @pos/server",
     "crear-admin": "npm run crear-admin -w @pos/server",
     "datos-demo": "npm run datos-demo -w @pos/server",
-    "demo": "npm run build && npm run datos-demo && npm start",
+    "demo": "npm run build && node apps/server/dist/demo.js",
+    "demo:postgres": "npm run build && npm run datos-demo && npm start",
     "capturas": "node herramientas/capturas.mjs"
   },
   "devDependencies": {

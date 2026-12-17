@@ -45,7 +45,7 @@ No hace falta cambiar código: cada servicio externo se elige con una variable d
 ## Tecnología
 
 - **TypeScript** en todo el proyecto, **Node.js 22**.
-- **Fastify** para la API, **PostgreSQL 16** para los datos y **React** con **Vite** para la pantalla.
+- **Fastify** para la API, **PostgreSQL 16** para los datos (PGlite, PostgreSQL integrado, para la demostración) y **React** con **Vite** para la pantalla.
 - **Zod** para validar cada entrada, **Argon2id** para contraseñas.
 - **Vitest** con pruebas contra una base PostgreSQL real; **GitHub Actions** corre compilación, tipos, pruebas y auditoría de dependencias en cada cambio.
 
@@ -57,23 +57,39 @@ apps/web        Pantalla para PC en React: venta, productos, caja, reportes, usu
 
 ## Cómo correrlo
 
-Requisitos: Node.js 22 y PostgreSQL 16 (o Docker).
+### Probarlo en cualquier PC (Windows, Mac o Linux), sin Docker
 
-### Probarlo con datos de ejemplo
+Solo necesita **Node.js 22 o más nuevo**. La demostración trae PostgreSQL integrado ([PGlite](https://pglite.dev)), así que no hay que instalar una base de datos.
+
+1. Instala Node.js desde https://nodejs.org (versión LTS) con las opciones por defecto.
+2. Descarga el proyecto: botón verde **Code → Download ZIP** en GitHub y descomprímelo (o `git clone`).
+3. Abre la carpeta del proyecto, escribe `cmd` en la barra de direcciones del Explorador y presiona Enter.
+4. En esa ventana:
 
 ```bash
-docker compose up -d          # base de datos de desarrollo
-cp .env.example .env          # y ajusta DATABASE_URL si hace falta
 npm install
-npm run demo                  # compila, carga un almacén de ejemplo y abre el servidor
+npm run demo
 ```
 
-Abre http://localhost:3000 e ingresa con uno de los usuarios de ejemplo:
+5. Abre http://localhost:3000 en el navegador e ingresa con uno de los usuarios de ejemplo:
 
 | Usuario | Contraseña | Rol |
 | --- | --- | --- |
 | `camila` | `demo-cajera-123` | Cajera: vende, abre y cierra caja |
 | `jorge` | `demo-admin-123` | Administrador: además productos, stock, reportes, anulaciones y usuarios |
+
+Para cerrar, `Ctrl + C` en la ventana. Los datos quedan en la carpeta `.demo-db` y siguen ahí la próxima vez; `npm run demo -- --reiniciar` vuelve a cargar el almacén de ejemplo desde cero. La demo solo se abre en ese PC, no en la red. Si el puerto 3000 está ocupado: `set PORT=3001` (Windows) antes de `npm run demo`.
+
+### Probarlo con PostgreSQL
+
+Requisitos: Node.js 22 y PostgreSQL 16 (o Docker).
+
+```bash
+docker compose up -d          # base de datos de desarrollo
+cp .env.example .env          # y ajusta DATABASE_URL si hace falta
+npm install
+npm run demo:postgres         # compila, carga el almacén de ejemplo y abre el servidor
+```
 
 `npm run datos-demo` borra la base y la vuelve a llenar; se niega a correr con `NODE_ENV=production`. Para regenerar las capturas: `npm run capturas` (usa Chrome; indica su ruta con la variable `CHROME`).
 
@@ -90,7 +106,7 @@ npm start                                # pantalla y API en http://<ip-del-pc>:
 
 `npm run dev` levanta la API con recarga automática y `npm run dev:web` la pantalla en http://localhost:5173.
 
-Pruebas (necesitan una base vacía para pruebas; por defecto `postgres://pos:pos@localhost:5432/pos_test`, o define `DATABASE_URL_TEST`):
+Pruebas (necesitan una base vacía para pruebas; por defecto `postgres://pos:pos@localhost:5432/pos_test`, o define `DATABASE_URL_TEST`; con `DATABASE_URL_TEST=pglite://` corren con PostgreSQL integrado, sin instalar nada):
 
 ```bash
 npm test

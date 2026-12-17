@@ -36,4 +36,8 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+      - name: Pruebas con PostgreSQL integrado (modo demo)
+        run: npm test -w @pos/server
+        env:
+          DATABASE_URL_TEST: 'pglite://'
       - run: npm audit --omit=dev --audit-level=high
