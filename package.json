@@ -21,7 +21,8 @@
     "datos-demo": "npm run datos-demo -w @pos/server",
     "demo": "npm run build && node apps/server/dist/demo.js",
     "demo:postgres": "npm run build && npm run datos-demo && npm start",
-    "capturas": "node herramientas/capturas.mjs"
+    "capturas": "node herramientas/capturas.mjs",
+    "gif": "node herramientas/gif-venta.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
