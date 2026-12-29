@@ -6,6 +6,9 @@ import { ErrorApi } from '../errores.js';
 
 const monto = z.number().int().min(0).max(100_000_000);
 
+export const cuerpoAbrir = z.object({ fondo_inicial: monto });
+export const cuerpoCerrar = z.object({ efectivo_contado: monto, notas: z.string().trim().max(300).optional() });
+
 export interface ResumenTurno {
   id: number;
   caja: string;
@@ -82,7 +85,7 @@ export const rutasCaja: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/abrir', { preHandler: app.requerirSesion }, async (req, reply) => {
-    const { fondo_inicial } = z.object({ fondo_inicial: monto }).parse(req.body);
+    const { fondo_inicial } = cuerpoAbrir.parse(req.body);
     const yo = req.usuario!;
     const turno = await enTransaccion(pool, async (c) => {
       if (await turnoAbierto(c, yo.caja)) throw new ErrorApi(409, 'La caja ya está abierta', 'caja_abierta');
@@ -104,7 +107,7 @@ export const rutasCaja: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/cerrar', { preHandler: app.requerirSesion }, async (req) => {
-    const { efectivo_contado, notas } = z.object({ efectivo_contado: monto, notas: z.string().trim().max(300).optional() }).parse(req.body);
+    const { efectivo_contado, notas } = cuerpoCerrar.parse(req.body);
     const yo = req.usuario!;
     return enTransaccion(pool, async (c) => {
       const t = await turnoAbierto(c, yo.caja, 'exclusivo');
