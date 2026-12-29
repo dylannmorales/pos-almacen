@@ -385,26 +385,15 @@ export function Venta({ ctx }: { ctx: Contexto }) {
         />
       )}
       {ventana?.tipo === 'alcohol' && (
-        <Modal titulo="Venta de alcohol" alCerrar={cerrar}>
-          <p>
-            <b>{ventana.p.nombre}</b> es una bebida alcohólica. Confirma que el cliente es mayor de 18 años (Ley 19.925). Si hay duda, pide
-            su carnet.
-          </p>
-          <div className="mfoot">
-            <button onClick={cerrar}>No vender</button>
-            <button
-              className="pri"
-              autoFocus
-              onClick={() => {
-                setAlcoholOk(true);
-                agregar(ventana.p, ventana.cantidad, true);
-                cerrar();
-              }}
-            >
-              Es mayor de 18
-            </button>
-          </div>
-        </Modal>
+        <ConfirmarEdad
+          producto={ventana.p}
+          alCerrar={cerrar}
+          alConfirmar={() => {
+            setAlcoholOk(true);
+            agregar(ventana.p, ventana.cantidad, true);
+            cerrar();
+          }}
+        />
       )}
       {ventana?.tipo === 'cobrar' && (
         <Cobrar lineas={lineas} total={totales.total} alcohol={alcoholOk} alCerrar={cerrar} alTerminar={ventaTerminada} />
@@ -518,6 +507,53 @@ function Buscar({
           </button>
         ))}
         {!lista.length && <p className="empty">Sin resultados</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Confirmar que el cliente es mayor de 18. Tiene que ser a propósito: el lector termina cada
+ * escaneo con Enter, así que si Enter confirmara, escanear el siguiente producto bastaría para
+ * saltarse el control. Se confirma con F10, que un lector no envía, o con el botón.
+ */
+function ConfirmarEdad({ producto, alCerrar, alConfirmar }: { producto: Producto; alCerrar: () => void; alConfirmar: () => void }) {
+  const ventana = useRef<HTMLDivElement>(null);
+  const [escaneoIgnorado, setEscaneoIgnorado] = useState(false);
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      // El Enter que abrió esta ventana, ya atendido por el campo del lector, todavía llega hasta aquí.
+      if (e.defaultPrevented) return;
+      if (e.key === 'F10') {
+        e.preventDefault();
+        if (!e.repeat) alConfirmar();
+      } else if (e.key.length === 1 && e.key !== ' ') {
+        // Empezó un escaneo: si un botón estaba elegido, su Enter final lo apretaría.
+        ventana.current?.focus();
+      } else if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        setEscaneoIgnorado(true);
+      }
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [alConfirmar]);
+  return (
+    <Modal titulo="Venta de alcohol" alCerrar={alCerrar} enfocarVentana={ventana}>
+      <p>
+        <b>{producto.nombre}</b> es una bebida alcohólica. Confirma que el cliente es mayor de 18 años (Ley 19.925). Si hay duda, pide su
+        carnet.
+      </p>
+      <div className="err" role="alert">
+        {escaneoIgnorado && 'Primero responde con F10 o con los botones. Si escaneaste otro producto, vuelve a escanearlo después.'}
+      </div>
+      <div className="mfoot">
+        <button onClick={alCerrar}>
+          <kbd>Esc</kbd>No vender
+        </button>
+        <button className="pri" onClick={alConfirmar}>
+          <kbd>F10</kbd>Es mayor de 18
+        </button>
       </div>
     </Modal>
   );

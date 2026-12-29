@@ -69,7 +69,7 @@ Los folios salen de un contador por tipo de documento dentro de la transacción:
 - **IVA 19%:** precios con IVA incluido; neto e IVA se desglosan de modo que siempre suman el total.
 - **Redondeo del efectivo (Ley 20.956):** totales terminados en 1–5 bajan a la decena, 6–9 suben. Con tarjeta se cobra exacto.
 - **Códigos EAN-13 y EAN-8:** se valida el dígito verificador, así un código mal leído se rechaza en vez de agregar otro producto.
-- **Venta de alcohol (Ley 19.925):** los productos se marcan como alcohólicos para pedir confirmación de mayoría de edad en caja.
+- **Venta de alcohol (Ley 19.925):** los productos se marcan como alcohólicos para pedir confirmación de mayoría de edad en caja. Se confirma con F10 o con el botón: el lector termina cada escaneo con Enter, así que Enter no sirve, o escanear otro producto se saltaría el control.
 - **Productos pesables:** stock y venta por kilo con hasta 3 decimales; los productos por unidad solo aceptan cantidades enteras.
 
 ## Tecnología
