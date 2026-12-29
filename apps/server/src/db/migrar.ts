@@ -29,7 +29,7 @@ export async function migrar(pool: Pool): Promise<string[]> {
         aplicadas.push(archivo);
       } catch (e) {
         await cliente.query('ROLLBACK');
-        throw new Error(`Falló la migración ${archivo}: ${(e as Error).message}`);
+        throw new Error(`Falló la migración ${archivo}: ${(e as Error).message}`, { cause: e });
       }
     }
   } finally {

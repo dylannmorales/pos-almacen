@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { registrar } from '../bitacora.js';
-import { enTransaccion, type Cliente, type Pool } from '../db/pool.js';
+import { enTransaccion, type Cliente, type FilaJson, type Pool } from '../db/pool.js';
 import { ErrorApi } from '../errores.js';
 
 const monto = z.number().int().min(0).max(100_000_000);
@@ -124,7 +124,7 @@ export const rutasCaja: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/cierres', { preHandler: app.requerirSesion }, async () => {
-    const { rows } = await pool.query(
+    const { rows } = await pool.query<FilaJson>(
       `SELECT t.id, t.caja, t.abierto_en, t.cerrado_en, ua.nombre AS abierto_por, uc.nombre AS cerrado_por,
               t.fondo_inicial, t.efectivo_esperado, t.efectivo_contado, t.diferencia, t.notas,
               -- Valores guardados al cerrar: lo que pase después no cambia un cierre.

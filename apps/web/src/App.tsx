@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, avisarSesionExpirada, ErrorApi, type Empresa, type Producto, type Turno, type Usuario } from './api.ts';
 import { hora, iniciales } from './formato.ts';
 import { Icono, type NombreIcono } from './componentes/Icono.tsx';
+import { useAvisos } from './componentes/Avisos.tsx';
 import { Login } from './vistas/Login.tsx';
 import { Venta } from './vistas/Venta.tsx';
 import { Productos } from './vistas/Productos.tsx';
@@ -34,6 +35,7 @@ export interface Contexto {
 }
 
 export function App() {
+  const avisar = useAvisos();
   const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined);
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [turno, setTurno] = useState<Turno | null>(null);
@@ -68,7 +70,12 @@ export function App() {
   }, [usuario, recargarTurno, recargarProductos]);
 
   const salir = async () => {
-    await api.post('/auth/logout').catch((e) => e instanceof ErrorApi || Promise.reject(e));
+    try {
+      await api.post('/auth/logout');
+    } catch (e) {
+      // Sin respuesta del servidor la sesión sigue abierta: no hay que hacer creer que se cerró.
+      if (!(e instanceof ErrorApi)) return avisar('No se pudo cerrar la sesión: el servidor no responde', true);
+    }
     setUsuario(null);
   };
 

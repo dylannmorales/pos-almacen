@@ -2,8 +2,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { calcularTotales, calcularVuelto, subtotalLinea, type LineaVenta } from '@pos/core';
 import { registrar } from '../bitacora.js';
-import { enTransaccion, type Cliente, type Pool } from '../db/pool.js';
+import { enTransaccion, type Cliente, type FilaJson, type Pool } from '../db/pool.js';
 import { enviarPendientes, tomarFolio } from '../servicios/boletas.js';
+import type { ResultadoPago } from '../servicios/pagos.js';
 import { ErrorApi, noEncontrado } from '../errores.js';
 import { turnoAbierto } from './caja.js';
 
@@ -32,7 +33,7 @@ interface ProductoVenta {
 
 /** Una venta como la ve la pantalla. 'anulada' sale de su nota de crédito: la venta en sí no se modifica. */
 export async function leerVenta(db: Pool | Cliente, id: number) {
-  const { rows } = await db.query(
+  const { rows } = await db.query<FilaJson>(
     `SELECT v.id, v.folio, v.turno_id, v.usuario_id, v.caja, v.creado_en, v.medio_pago, v.total, v.neto, v.iva,
             v.ajuste_redondeo, v.a_cobrar, v.recibido, v.vuelto, v.codigo_autorizacion, v.alcohol_confirmado,
             v.boleta_proveedor, v.nota, u.nombre AS cajero,
@@ -48,7 +49,7 @@ export async function leerVenta(db: Pool | Cliente, id: number) {
     [id],
   );
   if (!rows[0]) return null;
-  const lineas = await db.query(
+  const lineas = await db.query<FilaJson>(
     'SELECT producto_id, codigo, nombre, precio_unitario, cantidad, subtotal FROM venta_lineas WHERE venta_id = $1 ORDER BY id',
     [id],
   );
@@ -144,7 +145,7 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
     // Paso 2: cobro con tarjeta, sin ninguna transacción abierta.
     let codigoAutorizacion: string | null = null;
     if (d.medio_pago === 'debito' || d.medio_pago === 'credito') {
-      let pago;
+      let pago: ResultadoPago;
       try {
         pago = await app.procesadorPagos.cobrar(pendiente.aCobrar, d.medio_pago);
       } catch (e) {
@@ -231,7 +232,7 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
 
   app.get('/', { preHandler: app.requerirAdmin }, async (req) => {
     const { fecha: f } = z.object({ fecha: fecha.optional() }).parse(req.query);
-    const { rows } = await pool.query(
+    const { rows } = await pool.query<FilaJson>(
       `SELECT v.id, v.folio, v.creado_en, v.caja, v.medio_pago, v.a_cobrar,
               CASE WHEN nc.id IS NULL THEN v.estado ELSE 'anulada' END AS estado,
               nc.motivo AS motivo_anulacion, nc.folio AS nota_credito_folio, u.nombre AS cajero,

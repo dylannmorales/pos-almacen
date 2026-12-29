@@ -21,7 +21,7 @@ if (!usuario || !nombre) {
 function preguntarOculto(pregunta: string): Promise<string> {
   let silenciar = false;
   const salida = new Writable({
-    write(chunk, _enc, cb) {
+    write(chunk: Buffer, _enc, cb) {
       if (!silenciar) process.stdout.write(chunk);
       cb();
     },

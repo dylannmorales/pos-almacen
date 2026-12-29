@@ -79,6 +79,14 @@ export function Reportes({ ctx }: { ctx: Contexto }) {
     }
   };
 
+  const verBoleta = async (id: number) => {
+    try {
+      setVer(await api.get<Venta>(`/ventas/${id}`));
+    } catch (e) {
+      avisar(e instanceof ErrorApi ? e.message : 'No se pudo abrir la boleta', true);
+    }
+  };
+
   if (!r) return <p className="cargando">Cargando…</p>;
   const maxMedio = Math.max(1, ...r.por_medio.map((m) => m.total));
   const maxTop = Math.max(1, ...r.mas_vendidos.map((m) => m.total));
@@ -167,7 +175,7 @@ export function Reportes({ ctx }: { ctx: Contexto }) {
                   <td className="r num tachar"><b>{pesos(v.a_cobrar)}</b></td>
                   <td className="r">
                     <div className="acciones">
-                      <button onClick={async () => setVer(await api.get<Venta>(`/ventas/${v.id}`))}>Ver</button>
+                      <button onClick={() => verBoleta(v.id)}>Ver</button>
                       {v.estado === 'emitida' && <button className="fantasma" onClick={() => setAnular(v)}>Anular</button>}
                     </div>
                   </td>

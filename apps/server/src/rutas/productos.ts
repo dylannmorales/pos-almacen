@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { validarCodigo } from '@pos/core';
 import { registrar } from '../bitacora.js';
-import { enTransaccion } from '../db/pool.js';
+import { enTransaccion, type FilaJson } from '../db/pool.js';
 import { ErrorApi, noEncontrado } from '../errores.js';
 
 const codigo = z
@@ -88,14 +88,14 @@ export const rutasProductos: FastifyPluginAsync = async (app) => {
     }
     valores.push(f.limite);
     const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
-    const { rows } = await pool.query(`SELECT ${columnas} FROM productos ${where} ORDER BY nombre LIMIT $${valores.length}`, valores);
+    const { rows } = await pool.query<Producto>(`SELECT ${columnas} FROM productos ${where} ORDER BY nombre LIMIT $${valores.length}`, valores);
     return rows;
   });
 
   // Lo que consulta la caja en cada escaneo.
   app.get('/codigo/:codigo', { preHandler: app.requerirSesion }, async (req) => {
     const { codigo: c } = z.object({ codigo }).parse(req.params);
-    const { rows } = await pool.query(`SELECT ${columnas} FROM productos WHERE codigo = $1 AND activo`, [c]);
+    const { rows } = await pool.query<Producto>(`SELECT ${columnas} FROM productos WHERE codigo = $1 AND activo`, [c]);
     if (!rows[0]) throw noEncontrado('El producto');
     return rows[0];
   });
@@ -190,7 +190,7 @@ export const rutasProductos: FastifyPluginAsync = async (app) => {
 
   app.get('/:id/movimientos', { preHandler: app.requerirAdmin }, async (req) => {
     const { id } = paramId.parse(req.params);
-    const { rows } = await pool.query(
+    const { rows } = await pool.query<FilaJson>(
       `SELECT m.id, m.tipo, m.cantidad, m.stock_resultante, m.motivo, m.creado_en, u.nombre AS usuario
          FROM movimientos_stock m JOIN usuarios u ON u.id = m.usuario_id
         WHERE m.producto_id = $1 ORDER BY m.creado_en DESC, m.id DESC LIMIT 200`,

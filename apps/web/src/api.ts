@@ -10,6 +10,13 @@ export class ErrorApi extends Error {
   }
 }
 
+/** Lo que responde la API cuando algo sale mal. */
+interface CuerpoError {
+  error?: string;
+  codigo?: string;
+  detalle?: { campo: string; mensaje: string }[];
+}
+
 let alExpirar: (() => void) | null = null;
 export const avisarSesionExpirada = (fn: () => void) => {
   alExpirar = fn;
@@ -22,11 +29,11 @@ async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     credentials: 'same-origin',
   });
-  const datos = r.status === 204 ? null : await r.json().catch(() => null);
+  const datos: unknown = r.status === 204 ? null : await r.json().catch(() => null);
   if (!r.ok) {
     if (r.status === 401 && !ruta.startsWith('/auth/login')) alExpirar?.();
-    const detalle = datos?.detalle?.[0]?.mensaje;
-    throw new ErrorApi(r.status, detalle ?? datos?.error ?? `Error ${r.status}`, datos?.codigo);
+    const e = datos as CuerpoError | null;
+    throw new ErrorApi(r.status, e?.detalle?.[0]?.mensaje ?? e?.error ?? `Error ${r.status}`, e?.codigo);
   }
   return datos as T;
 }

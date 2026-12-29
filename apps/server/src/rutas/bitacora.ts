@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import type { FilaJson } from '../db/pool.js';
 
 const filtros = z.object({
   desde: z.coerce.date().optional(),
@@ -11,7 +12,7 @@ const filtros = z.object({
 export const rutasBitacora: FastifyPluginAsync = async (app) => {
   app.get('/', { preHandler: app.requerirAdmin }, async (req) => {
     const f = filtros.parse(req.query);
-    const { rows } = await app.pool.query(
+    const { rows } = await app.pool.query<FilaJson>(
       `SELECT b.id, b.creado_en, b.caja, b.accion, b.entidad, b.entidad_id, b.detalle, u.nombre AS usuario
          FROM bitacora b LEFT JOIN usuarios u ON u.id = b.usuario_id
         WHERE ($1::timestamptz IS NULL OR b.creado_en >= $1)

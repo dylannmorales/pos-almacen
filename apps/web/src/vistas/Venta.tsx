@@ -288,7 +288,7 @@ export function Venta({ ctx }: { ctx: Contexto }) {
       )}
       {ventana?.tipo === 'cantidad' && lineas[sel] && (
         <Cantidad
-          linea={lineas[sel]!}
+          linea={lineas[sel]}
           alCerrar={cerrar}
           alGuardar={(n) => {
             setLineas((ls) => (n === 0 ? ls.filter((_, i) => i !== sel) : ls.map((l, i) => (i === sel ? { ...l, cantidad: n } : l))));
