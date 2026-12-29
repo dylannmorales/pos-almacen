@@ -26,7 +26,14 @@ export const rutasReportes: FastifyPluginAsync = async (app) => {
   const { pool } = app;
 
   app.get('/dia', { preHandler: app.requerirAdmin }, async (req) => {
-    const { fecha } = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
+    const { fecha } = z
+      .object({
+        fecha: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+      })
+      .parse(req.query);
     const p = [fecha ?? null];
     const [resumen, medios, top, horas] = await Promise.all([
       pool.query<Resumen>(

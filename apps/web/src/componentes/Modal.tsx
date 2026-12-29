@@ -1,6 +1,16 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
-export function Modal({ titulo, children, alCerrar, ancho }: { titulo: string; children: ReactNode; alCerrar: () => void; ancho?: boolean }) {
+export function Modal({
+  titulo,
+  children,
+  alCerrar,
+  ancho,
+}: {
+  titulo: string;
+  children: ReactNode;
+  alCerrar: () => void;
+  ancho?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Prioridad: el elemento marcado, luego el primer campo, luego el botón principal.

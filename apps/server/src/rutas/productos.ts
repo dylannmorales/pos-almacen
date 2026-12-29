@@ -13,7 +13,10 @@ const codigo = z
     if (!r.valido) ctx.addIssue({ code: z.ZodIssueCode.custom, message: r.motivo });
   });
 
-const cantidadStock = z.number().finite().refine((n) => Math.round(n * 1000) === n * 1000, 'Máximo 3 decimales');
+const cantidadStock = z
+  .number()
+  .finite()
+  .refine((n) => Math.round(n * 1000) === n * 1000, 'Máximo 3 decimales');
 
 const camposProducto = {
   nombre: z.string().trim().min(1).max(120),
@@ -84,11 +87,16 @@ export const rutasProductos: FastifyPluginAsync = async (app) => {
     if (f.stock_bajo === 'true') condiciones.push('stock <= stock_minimo');
     if (f.q) {
       valores.push(`%${f.q.toLowerCase().replace(/[\\%_]/g, (c) => '\\' + c)}%`);
-      condiciones.push(`(lower(nombre) LIKE $${valores.length} OR lower(categoria) LIKE $${valores.length} OR codigo LIKE $${valores.length})`);
+      condiciones.push(
+        `(lower(nombre) LIKE $${valores.length} OR lower(categoria) LIKE $${valores.length} OR codigo LIKE $${valores.length})`,
+      );
     }
     valores.push(f.limite);
     const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
-    const { rows } = await pool.query<Producto>(`SELECT ${columnas} FROM productos ${where} ORDER BY nombre LIMIT $${valores.length}`, valores);
+    const { rows } = await pool.query<Producto>(
+      `SELECT ${columnas} FROM productos ${where} ORDER BY nombre LIMIT $${valores.length}`,
+      valores,
+    );
     return rows;
   });
 

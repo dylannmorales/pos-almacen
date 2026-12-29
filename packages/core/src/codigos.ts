@@ -28,9 +28,7 @@ export function completarEan13(cuerpo12: string): string {
   return cuerpo12 + digitoVerificadorGs1(cuerpo12);
 }
 
-export type ResultadoCodigo =
-  | { valido: true; tipo: 'ean13' | 'ean8' | 'interno' }
-  | { valido: false; motivo: string };
+export type ResultadoCodigo = { valido: true; tipo: 'ean13' | 'ean8' | 'interno' } | { valido: false; motivo: string };
 
 /**
  * Valida un código de producto. Los códigos numéricos de 8 o 13 dígitos deben ser
@@ -42,14 +40,10 @@ export function validarCodigo(codigo: string): ResultadoCodigo {
   if (c.length === 0) return { valido: false, motivo: 'El código está vacío' };
   if (c.length > 32) return { valido: false, motivo: 'El código es demasiado largo' };
   if (/^\d{13}$/.test(c)) {
-    return esEan13Valido(c)
-      ? { valido: true, tipo: 'ean13' }
-      : { valido: false, motivo: 'El dígito verificador del EAN-13 no calza' };
+    return esEan13Valido(c) ? { valido: true, tipo: 'ean13' } : { valido: false, motivo: 'El dígito verificador del EAN-13 no calza' };
   }
   if (/^\d{8}$/.test(c)) {
-    return esEan8Valido(c)
-      ? { valido: true, tipo: 'ean8' }
-      : { valido: false, motivo: 'El dígito verificador del EAN-8 no calza' };
+    return esEan8Valido(c) ? { valido: true, tipo: 'ean8' } : { valido: false, motivo: 'El dígito verificador del EAN-8 no calza' };
   }
   if (!/^[A-Za-z0-9-]+$/.test(c)) {
     return { valido: false, motivo: 'El código solo puede tener letras, números y guiones' };

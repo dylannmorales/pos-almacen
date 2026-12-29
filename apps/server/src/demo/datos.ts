@@ -57,7 +57,9 @@ export async function cargarDatosDemo(pool: Pool, caja: string): Promise<void> {
   const azar = () => ((semilla = (semilla * 16807) % 2147483647) - 1) / 2147483646;
 
   await enTransaccion(pool, async (c: Cliente) => {
-    await c.query("UPDATE empresa SET razon_social = 'Almacén La Esquina', rut = '76.123.456-7', direccion = 'Av. Ejemplo 1234', comuna = 'Ñuñoa'");
+    await c.query(
+      "UPDATE empresa SET razon_social = 'Almacén La Esquina', rut = '76.123.456-7', direccion = 'Av. Ejemplo 1234', comuna = 'Ñuñoa'",
+    );
     const u = await c.query<{ id: number }>(
       `INSERT INTO usuarios (usuario, nombre, rol, password_hash) VALUES
          ('jorge', 'Jorge Soto', 'admin', $1), ('camila', 'Camila Rojas', 'cajero', $2) RETURNING id`,
@@ -79,7 +81,10 @@ export async function cargarDatosDemo(pool: Pool, caja: string): Promise<void> {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
         [codigo, nombre, cat, precio, stock, minimo, pesable, alcohol],
       );
-      await c.query("INSERT INTO movimientos_stock (producto_id, tipo, cantidad, stock_resultante, motivo, usuario_id) VALUES ($1, 'ingreso', $2, $2, 'Stock inicial', $3)", [r.rows[0]!.id, stock, jorge]);
+      await c.query(
+        "INSERT INTO movimientos_stock (producto_id, tipo, cantidad, stock_resultante, motivo, usuario_id) VALUES ($1, 'ingreso', $2, $2, 'Stock inicial', $3)",
+        [r.rows[0]!.id, stock, jorge],
+      );
       ids.push({ id: r.rows[0]!.id, codigo, nombre, precio, pesable });
     }
 
@@ -87,9 +92,15 @@ export async function cargarDatosDemo(pool: Pool, caja: string): Promise<void> {
     const hoy9 = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }) + 'T09:00:00-03:00').getTime();
 
     async function turno(inicio: number, fin: number, nVentas: number, cerrar: boolean, descuadre = 0) {
-      const t = await c.query<{ id: number }>('INSERT INTO turnos_caja (caja, abierto_por, abierto_en, fondo_inicial) VALUES ($1, $2, $3, 50000) RETURNING id', [caja, camila, new Date(inicio)]);
+      const t = await c.query<{ id: number }>(
+        'INSERT INTO turnos_caja (caja, abierto_por, abierto_en, fondo_inicial) VALUES ($1, $2, $3, 50000) RETURNING id',
+        [caja, camila, new Date(inicio)],
+      );
       const turnoId = t.rows[0]!.id;
-      await c.query("INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'caja_abierta', 'turno', $4, $5)", [new Date(inicio), camila, caja, turnoId, { fondo_inicial: 50000 }]);
+      await c.query(
+        "INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'caja_abierta', 'turno', $4, $5)",
+        [new Date(inicio), camila, caja, turnoId, { fondo_inicial: 50000 }],
+      );
       let efectivo = 0;
       let vendido = 0;
       for (let i = 0; i < nVentas; i++) {
@@ -115,17 +126,38 @@ export async function cargarDatosDemo(pool: Pool, caja: string): Promise<void> {
           `INSERT INTO ventas (folio, turno_id, usuario_id, caja, creado_en, medio_pago, total, neto, iva, ajuste_redondeo, a_cobrar, recibido, vuelto,
                                codigo_autorizacion, alcohol_confirmado, boleta_proveedor, estado)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'simulado','emitida') RETURNING id`,
-          [folio, turnoId, camila, caja, cuando, medio, tot.total, tot.neto, tot.iva, tot.ajusteRedondeo, tot.aCobrar,
-           recibido, recibido === null ? null : recibido - tot.aCobrar, medio === 'efectivo' ? null : String(100000 + Math.floor(azar() * 899999)), true],
+          [
+            folio,
+            turnoId,
+            camila,
+            caja,
+            cuando,
+            medio,
+            tot.total,
+            tot.neto,
+            tot.iva,
+            tot.ajusteRedondeo,
+            tot.aCobrar,
+            recibido,
+            recibido === null ? null : recibido - tot.aCobrar,
+            medio === 'efectivo' ? null : String(100000 + Math.floor(azar() * 899999)),
+            true,
+          ],
         );
-        await c.query("INSERT INTO envios_sii (tipo_dte, folio, venta_id, estado, creado_en, enviado_en) VALUES (39, $1, $2, 'simulada', $3, $3)",
-          [folio, v.rows[0]!.id, cuando]);
+        await c.query(
+          "INSERT INTO envios_sii (tipo_dte, folio, venta_id, estado, creado_en, enviado_en) VALUES (39, $1, $2, 'simulada', $3, $3)",
+          [folio, v.rows[0]!.id, cuando],
+        );
         for (const l of lineas) {
-          await c.query('INSERT INTO venta_lineas (venta_id, producto_id, codigo, nombre, precio_unitario, cantidad, subtotal) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-            [v.rows[0]!.id, l.id, l.codigo, l.nombre, l.precio, l.cantidad, subtotalLinea(l)]);
+          await c.query(
+            'INSERT INTO venta_lineas (venta_id, producto_id, codigo, nombre, precio_unitario, cantidad, subtotal) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+            [v.rows[0]!.id, l.id, l.codigo, l.nombre, l.precio, l.cantidad, subtotalLinea(l)],
+          );
         }
-        await c.query("INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'venta', 'venta', $4, $5)",
-          [cuando, camila, caja, v.rows[0]!.id, { folio, total: tot.aCobrar, medio }]);
+        await c.query(
+          "INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'venta', 'venta', $4, $5)",
+          [cuando, camila, caja, v.rows[0]!.id, { folio, total: tot.aCobrar, medio }],
+        );
       }
       if (cerrar) {
         const esperado = 50000 + efectivo;
@@ -133,15 +165,24 @@ export async function cargarDatosDemo(pool: Pool, caja: string): Promise<void> {
         await c.query(
           `UPDATE turnos_caja SET cerrado_por = $2, cerrado_en = $3, efectivo_esperado = $4, efectivo_contado = $5, diferencia = $6,
                   total_vendido = $7, total_devuelto = 0, efectivo_devuelto = 0 WHERE id = $1`,
-          [turnoId, camila, new Date(fin), esperado, contado, contado - esperado, vendido]);
-        await c.query("INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'caja_cerrada', 'turno', $4, $5)",
-          [new Date(fin), camila, caja, turnoId, { esperado, contado, diferencia: descuadre }]);
+          [turnoId, camila, new Date(fin), esperado, contado, contado - esperado, vendido],
+        );
+        await c.query(
+          "INSERT INTO bitacora (creado_en, usuario_id, caja, accion, entidad, entidad_id, detalle) VALUES ($1, $2, $3, 'caja_cerrada', 'turno', $4, $5)",
+          [new Date(fin), camila, caja, turnoId, { esperado, contado, diferencia: descuadre }],
+        );
       }
     }
 
     const dia = 24 * 3600e3;
     // Cinco días anteriores cerrados, con algún descuadre chico como en la vida real.
-    const dias: [number, number][] = [[24, 0], [27, 500], [19, 0], [25, -200], [18, 0]];
+    const dias: [number, number][] = [
+      [24, 0],
+      [27, 500],
+      [19, 0],
+      [25, -200],
+      [18, 0],
+    ];
     for (const [i, [n, descuadre]] of dias.entries()) {
       const inicio = hoy9 - (5 - i) * dia;
       await turno(inicio, inicio + 11 * 3600e3, n, true, descuadre);

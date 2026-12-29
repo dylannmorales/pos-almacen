@@ -127,8 +127,21 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
         `INSERT INTO ventas (turno_id, usuario_id, caja, medio_pago, total, neto, iva, ajuste_redondeo, a_cobrar,
                              recibido, vuelto, alcohol_confirmado, boleta_proveedor)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
-        [turno.id, yo.id, yo.caja, d.medio_pago, t.total, t.neto, t.iva, t.ajusteRedondeo, t.aCobrar,
-         recibido, vuelto, d.alcohol_confirmado, app.emisor.nombre],
+        [
+          turno.id,
+          yo.id,
+          yo.caja,
+          d.medio_pago,
+          t.total,
+          t.neto,
+          t.iva,
+          t.ajusteRedondeo,
+          t.aCobrar,
+          recibido,
+          vuelto,
+          d.alcohol_confirmado,
+          app.emisor.nombre,
+        ],
       );
       const id = rows[0]!.id;
       for (const l of lineas) {
@@ -150,7 +163,11 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
         pago = await app.procesadorPagos.cobrar(pendiente.aCobrar, d.medio_pago);
       } catch (e) {
         await marcarFallida(id, `Sin respuesta del terminal: ${(e as Error).message}`);
-        throw new ErrorApi(502, 'No hubo respuesta del terminal de pago. Revisa en el terminal si el cobro pasó antes de reintentar', 'terminal_sin_respuesta');
+        throw new ErrorApi(
+          502,
+          'No hubo respuesta del terminal de pago. Revisa en el terminal si el cobro pasó antes de reintentar',
+          'terminal_sin_respuesta',
+        );
       }
       if (!pago.aprobado) {
         await marcarFallida(id, `Pago rechazado: ${pago.mensaje ?? 'sin detalle'}`);
@@ -276,11 +293,15 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
 
     const nc = await enTransaccion(pool, async (c) => {
       const { rows } = await c.query<{
-        folio: number; estado: string; medio_pago: string; total: number; neto: number; iva: number; a_cobrar: number; codigo_autorizacion: string | null;
-      }>(
-        'SELECT folio, estado, medio_pago, total, neto, iva, a_cobrar, codigo_autorizacion FROM ventas WHERE id = $1 FOR UPDATE',
-        [id],
-      );
+        folio: number;
+        estado: string;
+        medio_pago: string;
+        total: number;
+        neto: number;
+        iva: number;
+        a_cobrar: number;
+        codigo_autorizacion: string | null;
+      }>('SELECT folio, estado, medio_pago, total, neto, iva, a_cobrar, codigo_autorizacion FROM ventas WHERE id = $1 FOR UPDATE', [id]);
       const v = rows[0];
       if (!v || v.estado !== 'emitida') throw noEncontrado('La venta');
       const ya = await c.query('SELECT 1 FROM notas_credito WHERE venta_id = $1', [id]);
@@ -293,15 +314,33 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
       const { rows: ncRows } = await c.query<{ id: number }>(
         `INSERT INTO notas_credito (folio, venta_id, turno_id, usuario_id, caja, medio_pago, total, neto, iva, monto_devuelto, motivo, reembolso_estado)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-        [folio, id, turno.id, yo.id, yo.caja, v.medio_pago, v.total, v.neto, v.iva, v.a_cobrar, motivo,
-         v.medio_pago === 'efectivo' ? 'hecho' : 'pendiente'],
+        [
+          folio,
+          id,
+          turno.id,
+          yo.id,
+          yo.caja,
+          v.medio_pago,
+          v.total,
+          v.neto,
+          v.iva,
+          v.a_cobrar,
+          motivo,
+          v.medio_pago === 'efectivo' ? 'hecho' : 'pendiente',
+        ],
       );
       const ncId = ncRows[0]!.id;
       await c.query('INSERT INTO envios_sii (tipo_dte, folio, nota_credito_id) VALUES (61, $1, $2)', [folio, ncId]);
 
-      const { rows: lineas } = await c.query<{ producto_id: number; cantidad: number }>('SELECT producto_id, cantidad FROM venta_lineas WHERE venta_id = $1', [id]);
+      const { rows: lineas } = await c.query<{ producto_id: number; cantidad: number }>(
+        'SELECT producto_id, cantidad FROM venta_lineas WHERE venta_id = $1',
+        [id],
+      );
       for (const l of lineas) {
-        const r = await c.query<{ stock: number }>('UPDATE productos SET stock = stock + $2 WHERE id = $1 RETURNING stock', [l.producto_id, l.cantidad]);
+        const r = await c.query<{ stock: number }>('UPDATE productos SET stock = stock + $2 WHERE id = $1 RETURNING stock', [
+          l.producto_id,
+          l.cantidad,
+        ]);
         await c.query(
           `INSERT INTO movimientos_stock (producto_id, tipo, cantidad, stock_resultante, motivo, usuario_id)
            VALUES ($1, 'anulacion', $2, $3, $4, $5)`,

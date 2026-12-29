@@ -98,7 +98,11 @@ async function armarDocumento(pool: Pool, e: FilaEnvio): Promise<DocumentoTribut
     lineas: lineas.rows.map((l) => ({ nombre: l.nombre, cantidad: l.cantidad, precioUnitario: l.precio_unitario, subtotal: l.subtotal })),
   };
   if (e.tipo_dte === 61) {
-    const nc = (await pool.query<{ motivo: string; creado_en: Date }>('SELECT motivo, creado_en FROM notas_credito WHERE id = $1', [e.nota_credito_id])).rows[0]!;
+    const nc = (
+      await pool.query<{ motivo: string; creado_en: Date }>('SELECT motivo, creado_en FROM notas_credito WHERE id = $1', [
+        e.nota_credito_id,
+      ])
+    ).rows[0]!;
     doc.fecha = new Date(nc.creado_en).toISOString();
     doc.referencia = { tipo: 39, folio: v.folio, motivo: nc.motivo };
   }

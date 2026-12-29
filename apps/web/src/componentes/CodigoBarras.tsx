@@ -10,7 +10,9 @@ export function CodigoBarras({ codigo }: { codigo: string }) {
   if (!esEan13Valido(codigo)) {
     return (
       <svg viewBox="0 0 95 60">
-        <text x="47" y="34" textAnchor="middle" fontSize="9" fill="#777">Sin código EAN-13</text>
+        <text x="47" y="34" textAnchor="middle" fontSize="9" fill="#777">
+          Sin código EAN-13
+        </text>
       </svg>
     );
   }

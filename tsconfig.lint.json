@@ -10,5 +10,14 @@
     "allowImportingTsExtensions": true,
     "paths": { "@pos/core": ["./packages/core/src/index.ts"] }
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "apps/*/scripts", "apps/*/*.config.ts", "e2e", "*.config.ts"]
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "apps/*/src",
+    "apps/*/test",
+    "apps/*/scripts",
+    "apps/*/*.config.ts",
+    "e2e",
+    "*.config.ts"
+  ]
 }

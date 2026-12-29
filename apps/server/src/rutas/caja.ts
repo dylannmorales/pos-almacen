@@ -90,16 +90,21 @@ export const rutasCaja: FastifyPluginAsync = async (app) => {
         'INSERT INTO turnos_caja (caja, abierto_por, fondo_inicial) VALUES ($1, $2, $3) RETURNING id',
         [yo.caja, yo.id, fondo_inicial],
       );
-      await registrar(c, { usuarioId: yo.id, caja: yo.caja, accion: 'caja_abierta', entidad: 'turno', entidadId: rows[0]!.id, detalle: { fondo_inicial } });
+      await registrar(c, {
+        usuarioId: yo.id,
+        caja: yo.caja,
+        accion: 'caja_abierta',
+        entidad: 'turno',
+        entidadId: rows[0]!.id,
+        detalle: { fondo_inicial },
+      });
       return turnoAbierto(c, yo.caja);
     });
     return reply.status(201).send({ turno });
   });
 
   app.post('/cerrar', { preHandler: app.requerirSesion }, async (req) => {
-    const { efectivo_contado, notas } = z
-      .object({ efectivo_contado: monto, notas: z.string().trim().max(300).optional() })
-      .parse(req.body);
+    const { efectivo_contado, notas } = z.object({ efectivo_contado: monto, notas: z.string().trim().max(300).optional() }).parse(req.body);
     const yo = req.usuario!;
     return enTransaccion(pool, async (c) => {
       const t = await turnoAbierto(c, yo.caja, 'exclusivo');
@@ -109,7 +114,17 @@ export const rutasCaja: FastifyPluginAsync = async (app) => {
         `UPDATE turnos_caja SET cerrado_por = $2, cerrado_en = now(), efectivo_esperado = $3,
                 efectivo_contado = $4, diferencia = $5, notas = $6,
                 total_vendido = $7, total_devuelto = $8, efectivo_devuelto = $9 WHERE id = $1`,
-        [t.id, yo.id, t.efectivo_esperado, efectivo_contado, diferencia, notas ?? null, t.total_vendido, t.total_devuelto, t.efectivo_devuelto],
+        [
+          t.id,
+          yo.id,
+          t.efectivo_esperado,
+          efectivo_contado,
+          diferencia,
+          notas ?? null,
+          t.total_vendido,
+          t.total_devuelto,
+          t.efectivo_devuelto,
+        ],
       );
       await registrar(c, {
         usuarioId: yo.id,

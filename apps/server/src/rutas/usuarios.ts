@@ -11,7 +11,11 @@ const contrasena = z.string().superRefine((v, ctx) => {
 });
 
 const nuevoUsuario = z.object({
-  usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, 'Entre 3 y 32 letras minúsculas, números, punto, guion'),
+  usuario: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9._-]{3,32}$/, 'Entre 3 y 32 letras minúsculas, números, punto, guion'),
   nombre: z.string().trim().min(1).max(80),
   rol: z.enum(['cajero', 'admin']),
   password: contrasena,
@@ -93,7 +97,14 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
     );
     if (!rows[0]) throw noEncontrado('El usuario');
     if (cambios.activo === false || cambios.rol) await cerrarSesionesDeUsuario(pool, id);
-    await registrar(pool, { usuarioId: yo.id, caja: yo.caja, accion: 'usuario_modificado', entidad: 'usuario', entidadId: id, detalle: cambios });
+    await registrar(pool, {
+      usuarioId: yo.id,
+      caja: yo.caja,
+      accion: 'usuario_modificado',
+      entidad: 'usuario',
+      entidadId: id,
+      detalle: cambios,
+    });
     return rows[0];
   });
 
@@ -107,7 +118,13 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
     );
     if (!rowCount) throw noEncontrado('El usuario');
     await cerrarSesionesDeUsuario(pool, id);
-    await registrar(pool, { usuarioId: req.usuario!.id, caja: req.usuario!.caja, accion: 'contrasena_restablecida', entidad: 'usuario', entidadId: id });
+    await registrar(pool, {
+      usuarioId: req.usuario!.id,
+      caja: req.usuario!.caja,
+      accion: 'contrasena_restablecida',
+      entidad: 'usuario',
+      entidadId: id,
+    });
     return { ok: true };
   });
 };
