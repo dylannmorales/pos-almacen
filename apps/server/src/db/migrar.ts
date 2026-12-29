@@ -12,9 +12,7 @@ export async function migrar(pool: Pool): Promise<string[]> {
   try {
     // Un candado evita que dos procesos migren a la vez.
     await cliente.query('SELECT pg_advisory_lock(72_610_001)');
-    await cliente.query(
-      'CREATE TABLE IF NOT EXISTS migraciones (nombre text PRIMARY KEY, aplicada_en timestamptz NOT NULL DEFAULT now())',
-    );
+    await cliente.query('CREATE TABLE IF NOT EXISTS migraciones (nombre text PRIMARY KEY, aplicada_en timestamptz NOT NULL DEFAULT now())');
     const { rows } = await cliente.query<{ nombre: string }>('SELECT nombre FROM migraciones');
     const hechas = new Set(rows.map((r) => r.nombre));
     const archivos = (await readdir(carpeta)).filter((f) => f.endsWith('.sql')).sort();
@@ -29,7 +27,7 @@ export async function migrar(pool: Pool): Promise<string[]> {
         aplicadas.push(archivo);
       } catch (e) {
         await cliente.query('ROLLBACK');
-        throw new Error(`Falló la migración ${archivo}: ${(e as Error).message}`);
+        throw new Error(`Falló la migración ${archivo}: ${(e as Error).message}`, { cause: e });
       }
     }
   } finally {

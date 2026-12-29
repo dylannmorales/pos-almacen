@@ -1,6 +1,10 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 
-interface Aviso { id: number; texto: string; malo: boolean }
+interface Aviso {
+  id: number;
+  texto: string;
+  malo: boolean;
+}
 const Contexto = createContext<(texto: string, malo?: boolean) => void>(() => undefined);
 
 export function ProveedorAvisos({ children }: { children: ReactNode }) {
@@ -15,7 +19,9 @@ export function ProveedorAvisos({ children }: { children: ReactNode }) {
       {children}
       <div id="toasts" aria-live="polite">
         {avisos.map((a) => (
-          <div key={a.id} className={`toast${a.malo ? ' bad' : ''}`}>{a.texto}</div>
+          <div key={a.id} className={`toast${a.malo ? ' bad' : ''}`}>
+            {a.texto}
+          </div>
         ))}
       </div>
     </Contexto.Provider>

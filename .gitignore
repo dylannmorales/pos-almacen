@@ -15,4 +15,8 @@ certificados/
 respaldos/
 
 # Base de la demostración (PostgreSQL integrado)
-.demo-db/
+.demo-db*/
+
+# Playwright
+playwright-report/
+test-results/

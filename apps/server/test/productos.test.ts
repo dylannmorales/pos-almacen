@@ -12,11 +12,23 @@ beforeAll(async () => {
 });
 afterAll(async () => e.cerrar());
 
-const leche = { codigo: '7801610001196', nombre: 'Leche entera 1 L', categoria: 'Lácteos', precio: 1090, stock_minimo: 6, stock_inicial: 12 };
+const leche = {
+  codigo: '7801610001196',
+  nombre: 'Leche entera 1 L',
+  categoria: 'Lácteos',
+  precio: 1090,
+  stock_minimo: 6,
+  stock_inicial: 12,
+};
 
 describe('productos', () => {
   it('rechaza un EAN-13 con dígito verificador malo', async () => {
-    const r = await e.app.inject({ method: 'POST', url: '/api/productos', headers: { cookie: admin }, payload: { ...leche, codigo: '7801610001197' } });
+    const r = await e.app.inject({
+      method: 'POST',
+      url: '/api/productos',
+      headers: { cookie: admin },
+      payload: { ...leche, codigo: '7801610001197' },
+    });
     expect(r.statusCode).toBe(400);
     expect(r.json().detalle[0].mensaje).toMatch(/verificador/);
   });
@@ -30,7 +42,7 @@ describe('productos', () => {
     const r = await e.app.inject({ method: 'POST', url: '/api/productos', headers: { cookie: admin }, payload: leche });
     expect(r.statusCode).toBe(201);
     expect(r.json()).toMatchObject({ stock: 12, stock_bajo: false });
-    const mov = await e.pool.query("SELECT tipo, cantidad FROM movimientos_stock");
+    const mov = await e.pool.query('SELECT tipo, cantidad FROM movimientos_stock');
     expect(mov.rows).toEqual([{ tipo: 'ingreso', cantidad: 12 }]);
   });
 
@@ -57,10 +69,20 @@ describe('productos', () => {
   it('un ajuste exige motivo y deja el stock y la bitácora al día', async () => {
     const { rows } = await e.pool.query<{ id: number }>('SELECT id FROM productos');
     const id = rows[0]!.id;
-    const sinMotivo = await e.app.inject({ method: 'POST', url: `/api/productos/${id}/stock`, headers: { cookie: admin }, payload: { tipo: 'ajuste', cantidad: -7 } });
+    const sinMotivo = await e.app.inject({
+      method: 'POST',
+      url: `/api/productos/${id}/stock`,
+      headers: { cookie: admin },
+      payload: { tipo: 'ajuste', cantidad: -7 },
+    });
     expect(sinMotivo.statusCode).toBe(400);
 
-    const r = await e.app.inject({ method: 'POST', url: `/api/productos/${id}/stock`, headers: { cookie: admin }, payload: { tipo: 'ajuste', cantidad: -7, motivo: 'Vencidos' } });
+    const r = await e.app.inject({
+      method: 'POST',
+      url: `/api/productos/${id}/stock`,
+      headers: { cookie: admin },
+      payload: { tipo: 'ajuste', cantidad: -7, motivo: 'Vencidos' },
+    });
     expect(r.json()).toMatchObject({ stock: 5, stock_bajo: true });
 
     const bajos = await e.app.inject({ method: 'GET', url: '/api/productos?stock_bajo=true', headers: { cookie: cajero } });
@@ -72,7 +94,12 @@ describe('productos', () => {
 
   it('un producto por unidad no acepta cantidades con decimales', async () => {
     const { rows } = await e.pool.query<{ id: number }>('SELECT id FROM productos');
-    const r = await e.app.inject({ method: 'POST', url: `/api/productos/${rows[0]!.id}/stock`, headers: { cookie: admin }, payload: { tipo: 'ingreso', cantidad: 1.5 } });
+    const r = await e.app.inject({
+      method: 'POST',
+      url: `/api/productos/${rows[0]!.id}/stock`,
+      headers: { cookie: admin },
+      payload: { tipo: 'ingreso', cantidad: 1.5 },
+    });
     expect(r.statusCode).toBe(400);
   });
 

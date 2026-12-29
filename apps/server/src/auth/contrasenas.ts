@@ -24,5 +24,4 @@ export async function verificarContrasena(hashGuardado: string, clave: string): 
 // Hash de una clave que nadie conoce: se verifica cuando el usuario no existe,
 // para que la respuesta tarde lo mismo y no revele qué usuarios existen.
 let hashFicticio: Promise<string> | undefined;
-export const obtenerHashFicticio = (): Promise<string> =>
-  (hashFicticio ??= hash('clave-ficticia-que-nadie-usa', opciones));
+export const obtenerHashFicticio = (): Promise<string> => (hashFicticio ??= hash('clave-ficticia-que-nadie-usa', opciones));

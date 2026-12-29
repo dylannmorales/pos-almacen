@@ -38,7 +38,9 @@ describe('inicio de sesión', () => {
   });
 
   it(`bloquea la cuenta tras ${MAX_INTENTOS} intentos fallidos, aun con la clave correcta`, async () => {
-    await e.pool.query("INSERT INTO usuarios (usuario, nombre, rol, password_hash) SELECT 'carla', 'Carla', 'cajero', password_hash FROM usuarios WHERE usuario = 'beto'");
+    await e.pool.query(
+      "INSERT INTO usuarios (usuario, nombre, rol, password_hash) SELECT 'carla', 'Carla', 'cajero', password_hash FROM usuarios WHERE usuario = 'beto'",
+    );
     for (let i = 0; i < MAX_INTENTOS; i++) {
       await e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'carla', password: 'mala' } });
     }
@@ -56,9 +58,13 @@ describe('inicio de sesión', () => {
   });
 
   it('intentos simultáneos no se saltan el bloqueo', async () => {
-    await e.pool.query("INSERT INTO usuarios (usuario, nombre, rol, password_hash) SELECT 'dora', 'Dora', 'cajero', password_hash FROM usuarios WHERE usuario = 'beto'");
+    await e.pool.query(
+      "INSERT INTO usuarios (usuario, nombre, rol, password_hash) SELECT 'dora', 'Dora', 'cajero', password_hash FROM usuarios WHERE usuario = 'beto'",
+    );
     await Promise.all(
-      Array.from({ length: MAX_INTENTOS }, () => e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'dora', password: 'mala' } })),
+      Array.from({ length: MAX_INTENTOS }, () =>
+        e.app.inject({ method: 'POST', url: '/api/auth/login', payload: { usuario: 'dora', password: 'mala' } }),
+      ),
     );
     const { rows } = await e.pool.query("SELECT (bloqueado_hasta > now()) IS TRUE AS bloqueada FROM usuarios WHERE usuario = 'dora'");
     expect(rows[0].bloqueada).toBe(true);
@@ -104,10 +110,17 @@ describe('usuarios', () => {
     const admin = await entrar(e.app, 'ana');
     const nuevo = { usuario: 'dani', nombre: 'Dani', rol: 'cajero', password: 'corta' };
 
-    expect((await e.app.inject({ method: 'POST', url: '/api/usuarios', headers: { cookie: cajero }, payload: nuevo })).statusCode).toBe(403);
+    expect((await e.app.inject({ method: 'POST', url: '/api/usuarios', headers: { cookie: cajero }, payload: nuevo })).statusCode).toBe(
+      403,
+    );
     expect((await e.app.inject({ method: 'POST', url: '/api/usuarios', headers: { cookie: admin }, payload: nuevo })).statusCode).toBe(400);
 
-    const r = await e.app.inject({ method: 'POST', url: '/api/usuarios', headers: { cookie: admin }, payload: { ...nuevo, password: 'una-clave-larga' } });
+    const r = await e.app.inject({
+      method: 'POST',
+      url: '/api/usuarios',
+      headers: { cookie: admin },
+      payload: { ...nuevo, password: 'una-clave-larga' },
+    });
     expect(r.statusCode).toBe(201);
     expect(r.json()).not.toHaveProperty('password_hash');
   });
@@ -123,15 +136,30 @@ describe('usuarios', () => {
   it('un admin no puede desactivarse a sí mismo', async () => {
     const admin = await entrar(e.app, 'ana');
     const { rows } = await e.pool.query<{ id: number }>("SELECT id FROM usuarios WHERE usuario = 'ana'");
-    const r = await e.app.inject({ method: 'PATCH', url: `/api/usuarios/${rows[0]!.id}`, headers: { cookie: admin }, payload: { activo: false } });
+    const r = await e.app.inject({
+      method: 'PATCH',
+      url: `/api/usuarios/${rows[0]!.id}`,
+      headers: { cookie: admin },
+      payload: { activo: false },
+    });
     expect(r.statusCode).toBe(400);
   });
 
   it('cada uno puede cambiar su propia contraseña conociendo la actual', async () => {
     const beto = await entrar(e.app, 'beto');
-    const mala = await e.app.inject({ method: 'POST', url: '/api/usuarios/yo/contrasena', headers: { cookie: beto }, payload: { actual: 'otra', nueva: 'nueva-clave-segura' } });
+    const mala = await e.app.inject({
+      method: 'POST',
+      url: '/api/usuarios/yo/contrasena',
+      headers: { cookie: beto },
+      payload: { actual: 'otra', nueva: 'nueva-clave-segura' },
+    });
     expect(mala.statusCode).toBe(400);
-    const buena = await e.app.inject({ method: 'POST', url: '/api/usuarios/yo/contrasena', headers: { cookie: beto }, payload: { actual: CLAVE, nueva: 'nueva-clave-segura' } });
+    const buena = await e.app.inject({
+      method: 'POST',
+      url: '/api/usuarios/yo/contrasena',
+      headers: { cookie: beto },
+      payload: { actual: CLAVE, nueva: 'nueva-clave-segura' },
+    });
     expect(buena.statusCode).toBe(200);
     await entrar(e.app, 'beto', 'nueva-clave-segura');
   });

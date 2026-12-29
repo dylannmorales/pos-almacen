@@ -7,6 +7,8 @@ pg.types.setTypeParser(pg.types.builtins.INT8, (v) => Number(v));
 
 export type Pool = pg.Pool;
 export type Cliente = pg.PoolClient;
+/** Una fila que se devuelve tal cual en la respuesta. */
+export type FilaJson = Record<string, unknown>;
 
 /**
  * Con una URL postgres:// conecta a un servidor PostgreSQL.
@@ -81,7 +83,9 @@ class PoolIntegrado {
     return {
       query: (sql: string, params?: unknown[]) => this.ejecutar(sql, params),
       release: () => {
-        if (!libre) (libre = true), liberar();
+        if (libre) return;
+        libre = true;
+        liberar();
       },
     };
   }

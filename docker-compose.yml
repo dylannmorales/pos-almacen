@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: cambia-esta-clave
       POSTGRES_DB: pos
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - pos-datos:/var/lib/postgresql/data
 volumes:

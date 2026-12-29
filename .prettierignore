@@ -1,0 +1,8 @@
+dist/
+coverage/
+playwright-report/
+test-results/
+.demo-db*/
+package-lock.json
+docs/
+*.md

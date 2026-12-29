@@ -55,11 +55,22 @@ beforeAll(async () => {
 });
 afterAll(async () => e.cerrar());
 
-const abrirCaja = () => e.app.inject({ method: 'POST', url: '/api/caja/abrir', headers: { cookie: cajero }, payload: { fondo_inicial: 10000 } });
+const abrirCaja = () =>
+  e.app.inject({ method: 'POST', url: '/api/caja/abrir', headers: { cookie: cajero }, payload: { fondo_inicial: 10000 } });
 const vender = (medio_pago: string, cantidad = 1) =>
-  e.app.inject({ method: 'POST', url: '/api/ventas', headers: { cookie: cajero }, payload: { lineas: [{ producto_id: leche, cantidad }], medio_pago } });
+  e.app.inject({
+    method: 'POST',
+    url: '/api/ventas',
+    headers: { cookie: cajero },
+    payload: { lineas: [{ producto_id: leche, cantidad }], medio_pago },
+  });
 const anular = (id: number, cookie = admin) =>
-  e.app.inject({ method: 'POST', url: `/api/ventas/${id}/anular`, headers: { cookie }, payload: { motivo: 'Cliente devolvió el producto' } });
+  e.app.inject({
+    method: 'POST',
+    url: `/api/ventas/${id}/anular`,
+    headers: { cookie },
+    payload: { motivo: 'Cliente devolvió el producto' },
+  });
 const turnoActual = async () => (await e.app.inject({ method: 'GET', url: '/api/caja/actual', headers: { cookie: cajero } })).json().turno;
 const stock = async () => (await e.pool.query('SELECT stock FROM productos WHERE id = $1', [leche])).rows[0].stock;
 const ids: Record<number, number> = {};
@@ -160,7 +171,7 @@ describe('anulación con nota de crédito', () => {
   });
 
   it('los folios de boletas y notas de crédito son correlativos, sin saltos', async () => {
-    const b = await e.pool.query("SELECT folio FROM ventas WHERE folio IS NOT NULL ORDER BY folio");
+    const b = await e.pool.query('SELECT folio FROM ventas WHERE folio IS NOT NULL ORDER BY folio');
     const n = await e.pool.query('SELECT folio FROM notas_credito ORDER BY folio');
     expect(b.rows.map((x) => x.folio)).toEqual([1, 2, 3, 4]);
     expect(n.rows.map((x) => x.folio)).toEqual([1, 2]);

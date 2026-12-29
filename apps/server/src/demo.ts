@@ -13,7 +13,8 @@ import { migrar } from './db/migrar.js';
 import { crearPool } from './db/pool.js';
 import { cargarDatosDemo, USUARIOS_DEMO } from './demo/datos.js';
 
-const carpeta = path.join(RAIZ, '.demo-db');
+// Las pruebas E2E usan otra carpeta para no tocar la demo de quien las corre.
+const carpeta = path.resolve(RAIZ, process.env.DEMO_CARPETA ?? '.demo-db');
 const nueva = !existsSync(carpeta) || process.argv.includes('--reiniciar');
 
 const config = leerConfig({
@@ -47,9 +48,10 @@ console.log(`
 `);
 
 for (const senal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(senal, async () => {
-    await app.close();
-    await pool.end();
-    process.exit(0);
+  process.on(senal, () => {
+    void app
+      .close()
+      .then(() => pool.end())
+      .finally(() => process.exit(0));
   });
 }

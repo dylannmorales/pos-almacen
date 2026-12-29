@@ -15,14 +15,28 @@ const MOVIMIENTOS = `
   SELECT n.creado_en, n.medio_pago, -n.monto_devuelto, -n.iva, 0, 1
     FROM notas_credito n WHERE ${dia('n.creado_en')}`;
 
+interface Resumen {
+  ventas: number;
+  total: number;
+  iva: number;
+  anuladas: number;
+}
+
 export const rutasReportes: FastifyPluginAsync = async (app) => {
   const { pool } = app;
 
   app.get('/dia', { preHandler: app.requerirAdmin }, async (req) => {
-    const { fecha } = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query);
+    const { fecha } = z
+      .object({
+        fecha: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+      })
+      .parse(req.query);
     const p = [fecha ?? null];
     const [resumen, medios, top, horas] = await Promise.all([
-      pool.query(
+      pool.query<Resumen>(
         `SELECT (coalesce(sum(boletas), 0) - coalesce(sum(notas), 0))::int AS ventas,
                 coalesce(sum(monto), 0)::int AS total,
                 coalesce(sum(iva), 0)::int AS iva,
@@ -49,7 +63,7 @@ export const rutasReportes: FastifyPluginAsync = async (app) => {
         p,
       ),
     ]);
-    const r = resumen.rows[0];
+    const r = resumen.rows[0]!;
     return {
       ...r,
       ticket_promedio: r.ventas ? Math.round(r.total / r.ventas) : 0,

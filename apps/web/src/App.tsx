@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, avisarSesionExpirada, ErrorApi, type Empresa, type Producto, type Turno, type Usuario } from './api.ts';
 import { hora, iniciales } from './formato.ts';
 import { Icono, type NombreIcono } from './componentes/Icono.tsx';
+import { useAvisos } from './componentes/Avisos.tsx';
 import { Login } from './vistas/Login.tsx';
 import { Venta } from './vistas/Venta.tsx';
 import { Productos } from './vistas/Productos.tsx';
@@ -34,6 +35,7 @@ export interface Contexto {
 }
 
 export function App() {
+  const avisar = useAvisos();
   const [usuario, setUsuario] = useState<Usuario | null | undefined>(undefined);
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [turno, setTurno] = useState<Turno | null>(null);
@@ -62,13 +64,21 @@ export function App() {
 
   useEffect(() => {
     if (!usuario) return;
-    api.get<Empresa>('/empresa').then(setEmpresa).catch(() => undefined);
+    api
+      .get<Empresa>('/empresa')
+      .then(setEmpresa)
+      .catch(() => undefined);
     recargarTurno().catch(() => undefined);
     recargarProductos().catch(() => undefined);
   }, [usuario, recargarTurno, recargarProductos]);
 
   const salir = async () => {
-    await api.post('/auth/logout').catch((e) => e instanceof ErrorApi || Promise.reject(e));
+    try {
+      await api.post('/auth/logout');
+    } catch (e) {
+      // Sin respuesta del servidor la sesión sigue abierta: no hay que hacer creer que se cerró.
+      if (!(e instanceof ErrorApi)) return avisar('No se pudo cerrar la sesión: el servidor no responde', true);
+    }
     setUsuario(null);
   };
 
@@ -91,8 +101,12 @@ export function App() {
           <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
             <rect x="1" y="1" width="32" height="32" rx="8" fill="#c8371e" />
             <g fill="#fff">
-              <rect x="7" y="9" width="2" height="16" /><rect x="11" y="9" width="1" height="16" /><rect x="14" y="9" width="3" height="16" />
-              <rect x="19" y="9" width="1" height="16" /><rect x="22" y="9" width="2" height="16" /><rect x="26" y="9" width="1" height="16" />
+              <rect x="7" y="9" width="2" height="16" />
+              <rect x="11" y="9" width="1" height="16" />
+              <rect x="14" y="9" width="3" height="16" />
+              <rect x="19" y="9" width="1" height="16" />
+              <rect x="22" y="9" width="2" height="16" />
+              <rect x="26" y="9" width="1" height="16" />
             </g>
           </svg>
           <div>
@@ -110,16 +124,27 @@ export function App() {
           ))}
         </nav>
         <div id="who">
-          <span className={`estado-caja${turno ? ' on' : ''}`}><i />{turno ? 'Caja abierta' : 'Caja cerrada'}</span>
+          <span className={`estado-caja${turno ? ' on' : ''}`}>
+            <i />
+            {turno ? 'Caja abierta' : 'Caja cerrada'}
+          </span>
           <div className="persona">
             <span className={`avatar${esAdmin ? ' b' : ''}`}>{iniciales(usuario.nombre)}</span>
-            <div><b>{usuario.nombre}</b><small>{esAdmin ? 'Administrador' : 'Cajero'}</small></div>
+            <div>
+              <b>{usuario.nombre}</b>
+              <small>{esAdmin ? 'Administrador' : 'Cajero'}</small>
+            </div>
           </div>
-          <button onClick={salir} title="Cerrar sesión" aria-label="Cerrar sesión"><Icono nombre="salir" tam={18} /></button>
+          <button onClick={salir} title="Cerrar sesión" aria-label="Cerrar sesión">
+            <Icono nombre="salir" tam={18} />
+          </button>
         </div>
       </header>
       {!empresa.boleta.valida_ante_sii && (
-        <div className="demo"><Icono nombre="info" tam={16} />Modo demostración: boletas y pagos con tarjeta simulados, sin validez ante el SII</div>
+        <div className="demo">
+          <Icono nombre="info" tam={16} />
+          Modo demostración: boletas y pagos con tarjeta simulados, sin validez ante el SII
+        </div>
       )}
       {visible === 'venta' && <Venta ctx={ctx} />}
       {visible === 'productos' && <Productos ctx={ctx} />}
@@ -127,12 +152,33 @@ export function App() {
       {visible === 'reportes' && <Reportes ctx={ctx} />}
       {visible === 'usuarios' && <Usuarios ctx={ctx} />}
       <footer className="sb">
-        <span>Caja <b>{usuario.caja}</b></span>
-        <span>{turno ? <>Turno desde las <b>{hora(turno.abierto_en)}</b></> : 'Caja cerrada'}</span>
-        {turno && <span><b>{turno.ventas}</b> ventas en el turno</span>}
+        <span>
+          Caja <b>{usuario.caja}</b>
+        </span>
+        <span>
+          {turno ? (
+            <>
+              Turno desde las <b>{hora(turno.abierto_en)}</b>
+            </>
+          ) : (
+            'Caja cerrada'
+          )}
+        </span>
+        {turno && (
+          <span>
+            <b>{turno.ventas}</b> ventas en el turno
+          </span>
+        )}
         {bajos > 0 && <a href="#productos">{bajos} productos con stock bajo</a>}
         <span className="clk">
-          {reloj.toLocaleString('es-CL', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
+          {reloj.toLocaleString('es-CL', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+          })}
         </span>
       </footer>
     </>

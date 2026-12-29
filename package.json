@@ -12,7 +12,7 @@
   "scripts": {
     "build": "npm run build -w @pos/core && npm run build -w @pos/server && npm run build -w @pos/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "vitest run",
     "dev": "npm run dev -w @pos/server",
     "dev:web": "npm run dev -w @pos/web",
     "start": "npm run start -w @pos/server",
@@ -22,12 +22,26 @@
     "demo": "npm run build && node apps/server/dist/demo.js",
     "demo:postgres": "npm run build && npm run datos-demo && npm start",
     "capturas": "node herramientas/capturas.mjs",
-    "gif": "node herramientas/gif-venta.mjs"
+    "gif": "node herramientas/gif-venta.mjs",
+    "lint": "eslint .",
+    "formato": "prettier --write .",
+    "formato:revisar": "prettier --check .",
+    "cobertura": "vitest run --coverage",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
     "puppeteer-core": "^26.2.0",
-    "typescript": "^7.0.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2"
   }
 }

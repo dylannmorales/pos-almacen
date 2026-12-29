@@ -1,5 +1,8 @@
 # POS Almacén
 
+[![CI](https://github.com/dylannmorales/pos-almacen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dylannmorales/pos-almacen/actions/workflows/ci.yml)
+[![Cobertura](https://raw.githubusercontent.com/dylannmorales/pos-almacen/insignias/cobertura.svg)](#pruebas)
+
 Sistema de punto de venta para almacenes de barrio en Chile: venta con lector de código de barras, boleta electrónica válida ante el SII, pago con tarjeta en terminal integrado, caja con arqueo, inventario y bitácora de auditoría.
 
 Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa internet solo para emitir boletas y guardar respaldos.
@@ -31,7 +34,7 @@ Más capturas en [docs/capturas](docs/capturas).
 | **Servicios externos detrás de interfaces** (`EmisorBoletas`, `ProcesadorPagos`) | Hoy usan versiones simuladas. Conectar un proveedor SII real o un terminal Transbank/Getnet es agregar una implementación y cambiar una variable de entorno, sin tocar la venta. |
 | **Seguridad desde el inicio** | Contraseñas con Argon2id (parámetros OWASP), bloqueo tras intentos fallidos, sesiones con cookie `httpOnly` y solo su hash en la base, validación de cada entrada con Zod y precios siempre leídos de la base. [SECURITY.md](SECURITY.md). |
 | **Reglas chilenas con pruebas** | IVA 19%, redondeo del efectivo (Ley 20.956) y dígito verificador EAN tienen pruebas unitarias; la API tiene pruebas de integración contra una base real. |
-| **CI con dos bases**: PostgreSQL 16 y PGlite | GitHub Actions compila, revisa tipos, corre las pruebas en PostgreSQL y en PGlite (la base integrada de la demo) y audita dependencias en cada cambio. Así la demo sin Docker usa exactamente el mismo código. |
+| **CI con dos bases**: PostgreSQL 16 y PGlite | GitHub Actions revisa el código con ESLint y Prettier, compila, corre las pruebas en PostgreSQL y en PGlite (la base integrada de la demo), hace una venta completa en un navegador y audita dependencias en cada cambio. Así la demo sin Docker usa exactamente el mismo código. |
 
 ## Hoja de ruta
 
@@ -73,7 +76,7 @@ Los folios salen de un contador por tipo de documento dentro de la transacción:
 - **TypeScript** en todo el proyecto, **Node.js 22**.
 - **Fastify** para la API, **PostgreSQL 16** para los datos (PGlite, PostgreSQL integrado, para la demostración) y **React** con **Vite** para la pantalla.
 - **Zod** para validar cada entrada, **Argon2id** para contraseñas.
-- **Vitest** con pruebas contra una base PostgreSQL real; **GitHub Actions** corre compilación, tipos, pruebas y auditoría de dependencias en cada cambio.
+- **Vitest** y **Testing Library** para las pruebas, con una base PostgreSQL real; **Playwright** para la venta completa en el navegador; **ESLint** (con reglas de tipos) y **Prettier** para el código.
 
 ```
 packages/core   Reglas de negocio sin dependencias: EAN, IVA, redondeo, totales
@@ -134,11 +137,22 @@ npm start                                # pantalla y API en http://<ip-del-pc>:
 
 `npm run dev` levanta la API con recarga automática y `npm run dev:web` la pantalla en http://localhost:5173.
 
-Pruebas (necesitan una base vacía para pruebas; por defecto `postgres://pos:pos@localhost:5432/pos_test`, o define `DATABASE_URL_TEST`; con `DATABASE_URL_TEST=pglite://` corren con PostgreSQL integrado, sin instalar nada):
+`npm run lint` revisa el código y `npm run formato` lo ordena.
 
-```bash
-npm test
-```
+### Pruebas
+
+| Nivel | Qué prueba | Comando |
+| --- | --- | --- |
+| Reglas | IVA, redondeo, códigos EAN y totales, sin base de datos | `npx vitest run --project @pos/core` |
+| API | Cada regla del servidor contra una base PostgreSQL real, incluidos pagos que fallan e internet caído | `npx vitest run --project @pos/server` |
+| Pantalla | Las vistas de React usadas como una persona: escanear, teclas F1 a F9, cobrar, errores del servidor | `npx vitest run --project web` |
+| Punta a punta | Una venta completa en un navegador real, solo con lector y teclado, y su anulación | `npm run e2e` |
+
+`npm test` corre los tres primeros niveles y `npm run cobertura` además mide la cobertura: el CI falla si baja del 90% de las líneas.
+
+Las pruebas de la API necesitan una base vacía. Por defecto usan `postgres://pos:pos@localhost:5432/pos_test`; con la variable `DATABASE_URL_TEST=pglite://` corren con PostgreSQL integrado, sin instalar nada.
+
+La prueba de punta a punta necesita `npm run build` antes y un navegador. Para usar el que ya está en el PC, define `E2E_CANAL=msedge` (Edge) o `E2E_CANAL=chrome`; si no, `npx playwright install chromium` descarga uno.
 
 ## API
 

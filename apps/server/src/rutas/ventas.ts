@@ -2,8 +2,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { calcularTotales, calcularVuelto, subtotalLinea, type LineaVenta } from '@pos/core';
 import { registrar } from '../bitacora.js';
-import { enTransaccion, type Cliente, type Pool } from '../db/pool.js';
+import { enTransaccion, type Cliente, type FilaJson, type Pool } from '../db/pool.js';
 import { enviarPendientes, tomarFolio } from '../servicios/boletas.js';
+import type { ResultadoPago } from '../servicios/pagos.js';
 import { ErrorApi, noEncontrado } from '../errores.js';
 import { turnoAbierto } from './caja.js';
 
@@ -32,7 +33,7 @@ interface ProductoVenta {
 
 /** Una venta como la ve la pantalla. 'anulada' sale de su nota de crédito: la venta en sí no se modifica. */
 export async function leerVenta(db: Pool | Cliente, id: number) {
-  const { rows } = await db.query(
+  const { rows } = await db.query<FilaJson>(
     `SELECT v.id, v.folio, v.turno_id, v.usuario_id, v.caja, v.creado_en, v.medio_pago, v.total, v.neto, v.iva,
             v.ajuste_redondeo, v.a_cobrar, v.recibido, v.vuelto, v.codigo_autorizacion, v.alcohol_confirmado,
             v.boleta_proveedor, v.nota, u.nombre AS cajero,
@@ -48,7 +49,7 @@ export async function leerVenta(db: Pool | Cliente, id: number) {
     [id],
   );
   if (!rows[0]) return null;
-  const lineas = await db.query(
+  const lineas = await db.query<FilaJson>(
     'SELECT producto_id, codigo, nombre, precio_unitario, cantidad, subtotal FROM venta_lineas WHERE venta_id = $1 ORDER BY id',
     [id],
   );
@@ -126,8 +127,21 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
         `INSERT INTO ventas (turno_id, usuario_id, caja, medio_pago, total, neto, iva, ajuste_redondeo, a_cobrar,
                              recibido, vuelto, alcohol_confirmado, boleta_proveedor)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
-        [turno.id, yo.id, yo.caja, d.medio_pago, t.total, t.neto, t.iva, t.ajusteRedondeo, t.aCobrar,
-         recibido, vuelto, d.alcohol_confirmado, app.emisor.nombre],
+        [
+          turno.id,
+          yo.id,
+          yo.caja,
+          d.medio_pago,
+          t.total,
+          t.neto,
+          t.iva,
+          t.ajusteRedondeo,
+          t.aCobrar,
+          recibido,
+          vuelto,
+          d.alcohol_confirmado,
+          app.emisor.nombre,
+        ],
       );
       const id = rows[0]!.id;
       for (const l of lineas) {
@@ -144,12 +158,16 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
     // Paso 2: cobro con tarjeta, sin ninguna transacción abierta.
     let codigoAutorizacion: string | null = null;
     if (d.medio_pago === 'debito' || d.medio_pago === 'credito') {
-      let pago;
+      let pago: ResultadoPago;
       try {
         pago = await app.procesadorPagos.cobrar(pendiente.aCobrar, d.medio_pago);
       } catch (e) {
         await marcarFallida(id, `Sin respuesta del terminal: ${(e as Error).message}`);
-        throw new ErrorApi(502, 'No hubo respuesta del terminal de pago. Revisa en el terminal si el cobro pasó antes de reintentar', 'terminal_sin_respuesta');
+        throw new ErrorApi(
+          502,
+          'No hubo respuesta del terminal de pago. Revisa en el terminal si el cobro pasó antes de reintentar',
+          'terminal_sin_respuesta',
+        );
       }
       if (!pago.aprobado) {
         await marcarFallida(id, `Pago rechazado: ${pago.mensaje ?? 'sin detalle'}`);
@@ -231,7 +249,7 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
 
   app.get('/', { preHandler: app.requerirAdmin }, async (req) => {
     const { fecha: f } = z.object({ fecha: fecha.optional() }).parse(req.query);
-    const { rows } = await pool.query(
+    const { rows } = await pool.query<FilaJson>(
       `SELECT v.id, v.folio, v.creado_en, v.caja, v.medio_pago, v.a_cobrar,
               CASE WHEN nc.id IS NULL THEN v.estado ELSE 'anulada' END AS estado,
               nc.motivo AS motivo_anulacion, nc.folio AS nota_credito_folio, u.nombre AS cajero,
@@ -275,11 +293,15 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
 
     const nc = await enTransaccion(pool, async (c) => {
       const { rows } = await c.query<{
-        folio: number; estado: string; medio_pago: string; total: number; neto: number; iva: number; a_cobrar: number; codigo_autorizacion: string | null;
-      }>(
-        'SELECT folio, estado, medio_pago, total, neto, iva, a_cobrar, codigo_autorizacion FROM ventas WHERE id = $1 FOR UPDATE',
-        [id],
-      );
+        folio: number;
+        estado: string;
+        medio_pago: string;
+        total: number;
+        neto: number;
+        iva: number;
+        a_cobrar: number;
+        codigo_autorizacion: string | null;
+      }>('SELECT folio, estado, medio_pago, total, neto, iva, a_cobrar, codigo_autorizacion FROM ventas WHERE id = $1 FOR UPDATE', [id]);
       const v = rows[0];
       if (!v || v.estado !== 'emitida') throw noEncontrado('La venta');
       const ya = await c.query('SELECT 1 FROM notas_credito WHERE venta_id = $1', [id]);
@@ -292,15 +314,33 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
       const { rows: ncRows } = await c.query<{ id: number }>(
         `INSERT INTO notas_credito (folio, venta_id, turno_id, usuario_id, caja, medio_pago, total, neto, iva, monto_devuelto, motivo, reembolso_estado)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-        [folio, id, turno.id, yo.id, yo.caja, v.medio_pago, v.total, v.neto, v.iva, v.a_cobrar, motivo,
-         v.medio_pago === 'efectivo' ? 'hecho' : 'pendiente'],
+        [
+          folio,
+          id,
+          turno.id,
+          yo.id,
+          yo.caja,
+          v.medio_pago,
+          v.total,
+          v.neto,
+          v.iva,
+          v.a_cobrar,
+          motivo,
+          v.medio_pago === 'efectivo' ? 'hecho' : 'pendiente',
+        ],
       );
       const ncId = ncRows[0]!.id;
       await c.query('INSERT INTO envios_sii (tipo_dte, folio, nota_credito_id) VALUES (61, $1, $2)', [folio, ncId]);
 
-      const { rows: lineas } = await c.query<{ producto_id: number; cantidad: number }>('SELECT producto_id, cantidad FROM venta_lineas WHERE venta_id = $1', [id]);
+      const { rows: lineas } = await c.query<{ producto_id: number; cantidad: number }>(
+        'SELECT producto_id, cantidad FROM venta_lineas WHERE venta_id = $1',
+        [id],
+      );
       for (const l of lineas) {
-        const r = await c.query<{ stock: number }>('UPDATE productos SET stock = stock + $2 WHERE id = $1 RETURNING stock', [l.producto_id, l.cantidad]);
+        const r = await c.query<{ stock: number }>('UPDATE productos SET stock = stock + $2 WHERE id = $1 RETURNING stock', [
+          l.producto_id,
+          l.cantidad,
+        ]);
         await c.query(
           `INSERT INTO movimientos_stock (producto_id, tipo, cantidad, stock_resultante, motivo, usuario_id)
            VALUES ($1, 'anulacion', $2, $3, $4, $5)`,

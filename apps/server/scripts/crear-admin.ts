@@ -21,7 +21,7 @@ if (!usuario || !nombre) {
 function preguntarOculto(pregunta: string): Promise<string> {
   let silenciar = false;
   const salida = new Writable({
-    write(chunk, _enc, cb) {
+    write(chunk: Buffer, _enc, cb) {
       if (!silenciar) process.stdout.write(chunk);
       cb();
     },
@@ -55,6 +55,12 @@ const { rows } = await pool.query<{ id: number }>(
   "INSERT INTO usuarios (usuario, nombre, rol, password_hash) VALUES ($1, $2, 'admin', $3) RETURNING id",
   [usuario.toLowerCase(), nombre, await hashearContrasena(clave)],
 );
-await registrar(pool, { usuarioId: null, caja: config.CAJA_ID, accion: 'admin_creado_por_consola', entidad: 'usuario', entidadId: rows[0]!.id });
+await registrar(pool, {
+  usuarioId: null,
+  caja: config.CAJA_ID,
+  accion: 'admin_creado_por_consola',
+  entidad: 'usuario',
+  entidadId: rows[0]!.id,
+});
 console.log(`Administrador ${usuario} creado`);
 await pool.end();

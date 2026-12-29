@@ -30,19 +30,40 @@ export function Login({ alEntrar }: { alEntrar: (u: Usuario) => void }) {
           <svg width="38" height="38" viewBox="0 0 34 34" aria-hidden="true">
             <rect x="1" y="1" width="32" height="32" rx="8" fill="#c8371e" />
             <g fill="#fff">
-              <rect x="7" y="9" width="2" height="16" /><rect x="11" y="9" width="1" height="16" /><rect x="14" y="9" width="3" height="16" />
-              <rect x="19" y="9" width="1" height="16" /><rect x="22" y="9" width="2" height="16" /><rect x="26" y="9" width="1" height="16" />
+              <rect x="7" y="9" width="2" height="16" />
+              <rect x="11" y="9" width="1" height="16" />
+              <rect x="14" y="9" width="3" height="16" />
+              <rect x="19" y="9" width="1" height="16" />
+              <rect x="22" y="9" width="2" height="16" />
+              <rect x="26" y="9" width="1" height="16" />
             </g>
           </svg>
-          <div><b>POS Almacén</b><small>Punto de venta para Chile</small></div>
+          <div>
+            <b>POS Almacén</b>
+            <small>Punto de venta para Chile</small>
+          </div>
         </div>
         <div>
-          <h1>Vende rápido, cuadra la caja <em>sin sorpresas</em>.</h1>
+          <h1>
+            Vende rápido, cuadra la caja <em>sin sorpresas</em>.
+          </h1>
           <ul>
-            <li><Icono nombre="codigo" />Lector de código de barras y teclas F1 a F9</li>
-            <li><Icono nombre="recibo" />IVA 19% y redondeo del efectivo según la ley</li>
-            <li><Icono nombre="caja" />Apertura y cierre de caja con arqueo</li>
-            <li><Icono nombre="candado" />Usuarios con contraseña y bitácora que no se puede borrar</li>
+            <li>
+              <Icono nombre="codigo" />
+              Lector de código de barras y teclas F1 a F9
+            </li>
+            <li>
+              <Icono nombre="recibo" />
+              IVA 19% y redondeo del efectivo según la ley
+            </li>
+            <li>
+              <Icono nombre="caja" />
+              Apertura y cierre de caja con arqueo
+            </li>
+            <li>
+              <Icono nombre="candado" />
+              Usuarios con contraseña y bitácora que no se puede borrar
+            </li>
           </ul>
         </div>
         <footer>Hecho para almacenes de barrio en Chile</footer>
@@ -57,10 +78,21 @@ export function Login({ alEntrar }: { alEntrar: (u: Usuario) => void }) {
           </div>
           <div>
             <label htmlFor="p">Contraseña</label>
-            <input id="p" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <input
+              id="p"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
           </div>
-          <div className="err" role="alert">{error}</div>
-          <button className="pri big" disabled={enviando}>Entrar</button>
+          <div className="err" role="alert">
+            {error}
+          </div>
+          <button className="pri big" disabled={enviando}>
+            Entrar
+          </button>
         </form>
       </section>
     </div>

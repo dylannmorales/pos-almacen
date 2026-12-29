@@ -11,7 +11,11 @@ const contrasena = z.string().superRefine((v, ctx) => {
 });
 
 const nuevoUsuario = z.object({
-  usuario: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/, 'Entre 3 y 32 letras minúsculas, números, punto, guion'),
+  usuario: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9._-]{3,32}$/, 'Entre 3 y 32 letras minúsculas, números, punto, guion'),
   nombre: z.string().trim().min(1).max(80),
   rol: z.enum(['cajero', 'admin']),
   password: contrasena,
@@ -30,6 +34,16 @@ const paramId = z.object({ id: z.coerce.number().int().positive() });
 
 const columnas = 'id, usuario, nombre, rol, activo, (bloqueado_hasta > now()) IS TRUE AS bloqueado, creado_en';
 
+interface FilaUsuario {
+  id: number;
+  usuario: string;
+  nombre: string;
+  rol: 'cajero' | 'admin';
+  activo: boolean;
+  bloqueado: boolean;
+  creado_en: string;
+}
+
 export const rutasUsuarios: FastifyPluginAsync = async (app) => {
   const { pool } = app;
 
@@ -47,17 +61,17 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/', { preHandler: app.requerirAdmin }, async () => {
-    const { rows } = await pool.query(`SELECT ${columnas} FROM usuarios ORDER BY nombre`);
+    const { rows } = await pool.query<FilaUsuario>(`SELECT ${columnas} FROM usuarios ORDER BY nombre`);
     return rows;
   });
 
   app.post('/', { preHandler: app.requerirAdmin }, async (req, reply) => {
     const datos = nuevoUsuario.parse(req.body);
-    const { rows } = await pool.query(
+    const { rows } = await pool.query<FilaUsuario>(
       `INSERT INTO usuarios (usuario, nombre, rol, password_hash) VALUES ($1, $2, $3, $4) RETURNING ${columnas}`,
       [datos.usuario, datos.nombre, datos.rol, await hashearContrasena(datos.password)],
     );
-    const creado = rows[0];
+    const creado = rows[0]!;
     await registrar(pool, {
       usuarioId: req.usuario!.id,
       caja: req.usuario!.caja,
@@ -76,14 +90,21 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
     if (id === yo.id && (cambios.activo === false || cambios.rol === 'cajero')) {
       throw new ErrorApi(400, 'No puedes desactivarte ni quitarte el rol de administrador', 'auto_bloqueo');
     }
-    const { rows } = await pool.query(
+    const { rows } = await pool.query<FilaUsuario>(
       `UPDATE usuarios SET nombre = coalesce($2, nombre), rol = coalesce($3, rol), activo = coalesce($4, activo)
         WHERE id = $1 RETURNING ${columnas}`,
       [id, cambios.nombre ?? null, cambios.rol ?? null, cambios.activo ?? null],
     );
     if (!rows[0]) throw noEncontrado('El usuario');
     if (cambios.activo === false || cambios.rol) await cerrarSesionesDeUsuario(pool, id);
-    await registrar(pool, { usuarioId: yo.id, caja: yo.caja, accion: 'usuario_modificado', entidad: 'usuario', entidadId: id, detalle: cambios });
+    await registrar(pool, {
+      usuarioId: yo.id,
+      caja: yo.caja,
+      accion: 'usuario_modificado',
+      entidad: 'usuario',
+      entidadId: id,
+      detalle: cambios,
+    });
     return rows[0];
   });
 
@@ -97,7 +118,13 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
     );
     if (!rowCount) throw noEncontrado('El usuario');
     await cerrarSesionesDeUsuario(pool, id);
-    await registrar(pool, { usuarioId: req.usuario!.id, caja: req.usuario!.caja, accion: 'contrasena_restablecida', entidad: 'usuario', entidadId: id });
+    await registrar(pool, {
+      usuarioId: req.usuario!.id,
+      caja: req.usuario!.caja,
+      accion: 'contrasena_restablecida',
+      entidad: 'usuario',
+      entidadId: id,
+    });
     return { ok: true };
   });
 };

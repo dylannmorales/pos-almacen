@@ -21,7 +21,18 @@ export type NombreIcono = keyof typeof trazos;
 
 export function Icono({ nombre, tam = 20 }: { nombre: NombreIcono; tam?: number }) {
   return (
-    <svg className="ico" width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      className="ico"
+      width={tam}
+      height={tam}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d={trazos[nombre]} />
     </svg>
   );

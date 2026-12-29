@@ -15,10 +15,12 @@ export const hashToken = (token: string): string => createHash('sha256').update(
 
 export async function crearSesion(pool: Pool, usuarioId: number, caja: string, horas: number): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await pool.query(
-    "INSERT INTO sesiones (token_hash, usuario_id, caja, expira_en) VALUES ($1, $2, $3, now() + $4 * interval '1 hour')",
-    [hashToken(token), usuarioId, caja, horas],
-  );
+  await pool.query("INSERT INTO sesiones (token_hash, usuario_id, caja, expira_en) VALUES ($1, $2, $3, now() + $4 * interval '1 hour')", [
+    hashToken(token),
+    usuarioId,
+    caja,
+    horas,
+  ]);
   return token;
 }
 
