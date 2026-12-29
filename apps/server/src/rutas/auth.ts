@@ -9,7 +9,7 @@ import { COOKIE_SESION } from '../app.js';
 export const MAX_INTENTOS = 5;
 export const MINUTOS_BLOQUEO = 15;
 
-const cuerpoLogin = z.object({
+export const cuerpoLogin = z.object({
   usuario: z.string().trim().toLowerCase().min(1).max(32),
   password: z.string().min(1).max(128),
 });

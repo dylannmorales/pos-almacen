@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { z } from 'zod';
+import { filtroDia } from '../validacion.js';
 
 const dia = (col: string) =>
   `(${col} AT TIME ZONE 'America/Santiago')::date = coalesce($1::date, (now() AT TIME ZONE 'America/Santiago')::date)`;
@@ -26,14 +26,7 @@ export const rutasReportes: FastifyPluginAsync = async (app) => {
   const { pool } = app;
 
   app.get('/dia', { preHandler: app.requerirAdmin }, async (req) => {
-    const { fecha } = z
-      .object({
-        fecha: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .optional(),
-      })
-      .parse(req.query);
+    const { fecha } = filtroDia.parse(req.query);
     const p = [fecha ?? null];
     const [resumen, medios, top, horas] = await Promise.all([
       pool.query<Resumen>(

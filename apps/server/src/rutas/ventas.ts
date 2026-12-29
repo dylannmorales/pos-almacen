@@ -6,9 +6,10 @@ import { enTransaccion, type Cliente, type FilaJson, type Pool } from '../db/poo
 import { enviarPendientes, tomarFolio } from '../servicios/boletas.js';
 import type { ResultadoPago } from '../servicios/pagos.js';
 import { ErrorApi, noEncontrado } from '../errores.js';
+import { filtroDia, paramId } from '../validacion.js';
 import { turnoAbierto } from './caja.js';
 
-const nuevaVenta = z.object({
+export const nuevaVenta = z.object({
   lineas: z
     .array(z.object({ producto_id: z.number().int().positive(), cantidad: z.number().positive().max(100_000) }))
     .min(1, 'La venta no tiene productos')
@@ -18,8 +19,7 @@ const nuevaVenta = z.object({
   alcohol_confirmado: z.boolean().default(false),
 });
 
-const paramId = z.object({ id: z.coerce.number().int().positive() });
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato AAAA-MM-DD');
+export const cuerpoAnular = z.object({ motivo: z.string().trim().min(3, 'Indica el motivo').max(200) });
 
 interface ProductoVenta {
   id: number;
@@ -248,7 +248,7 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/', { preHandler: app.requerirAdmin }, async (req) => {
-    const { fecha: f } = z.object({ fecha: fecha.optional() }).parse(req.query);
+    const { fecha: f } = filtroDia.parse(req.query);
     const { rows } = await pool.query<FilaJson>(
       `SELECT v.id, v.folio, v.creado_en, v.caja, v.medio_pago, v.a_cobrar,
               CASE WHEN nc.id IS NULL THEN v.estado ELSE 'anulada' END AS estado,
@@ -288,7 +288,7 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
    */
   app.post('/:id/anular', { preHandler: app.requerirAdmin }, async (req) => {
     const { id } = paramId.parse(req.params);
-    const { motivo } = z.object({ motivo: z.string().trim().min(3, 'Indica el motivo').max(200) }).parse(req.body);
+    const { motivo } = cuerpoAnular.parse(req.body);
     const yo = req.usuario!;
 
     const nc = await enTransaccion(pool, async (c) => {

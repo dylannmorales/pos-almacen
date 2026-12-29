@@ -4,6 +4,7 @@ import { validarCodigo } from '@pos/core';
 import { registrar } from '../bitacora.js';
 import { enTransaccion, type FilaJson } from '../db/pool.js';
 import { ErrorApi, noEncontrado } from '../errores.js';
+import { paramId } from '../validacion.js';
 
 const codigo = z
   .string()
@@ -27,7 +28,7 @@ const camposProducto = {
   es_alcohol: z.boolean(),
 };
 
-const nuevoProducto = z.object({
+export const nuevoProducto = z.object({
   codigo,
   ...camposProducto,
   categoria: camposProducto.categoria.default('General'),
@@ -37,25 +38,25 @@ const nuevoProducto = z.object({
   stock_inicial: cantidadStock.refine((n) => n >= 0).default(0),
 });
 
-const cambioProducto = z
+export const cambioProducto = z
   .object({ ...camposProducto, activo: z.boolean() })
   .partial()
   .refine((o) => Object.keys(o).length > 0, 'No hay cambios');
 
-const movimiento = z.object({
+export const movimiento = z.object({
   tipo: z.enum(['ingreso', 'ajuste']),
   cantidad: cantidadStock.refine((n) => n !== 0, 'La cantidad no puede ser cero'),
   motivo: z.string().trim().max(200).optional(),
 });
 
-const filtros = z.object({
+export const filtrosProductos = z.object({
   q: z.string().trim().max(60).optional(),
   stock_bajo: z.enum(['true', 'false']).optional(),
   inactivos: z.enum(['true', 'false']).optional(),
   limite: z.coerce.number().int().min(1).max(500).default(100),
 });
 
-const paramId = z.object({ id: z.coerce.number().int().positive() });
+export const paramCodigo = z.object({ codigo });
 
 const columnas =
   'id, codigo, nombre, categoria, precio, stock, stock_minimo, pesable, es_alcohol, activo, (stock <= stock_minimo) AS stock_bajo';
@@ -80,7 +81,7 @@ export const rutasProductos: FastifyPluginAsync = async (app) => {
   const { pool } = app;
 
   app.get('/', { preHandler: app.requerirSesion }, async (req) => {
-    const f = filtros.parse(req.query);
+    const f = filtrosProductos.parse(req.query);
     const condiciones: string[] = [];
     const valores: unknown[] = [];
     if (f.inactivos !== 'true') condiciones.push('activo');
@@ -102,7 +103,7 @@ export const rutasProductos: FastifyPluginAsync = async (app) => {
 
   // Lo que consulta la caja en cada escaneo.
   app.get('/codigo/:codigo', { preHandler: app.requerirSesion }, async (req) => {
-    const { codigo: c } = z.object({ codigo }).parse(req.params);
+    const { codigo: c } = paramCodigo.parse(req.params);
     const { rows } = await pool.query<Producto>(`SELECT ${columnas} FROM productos WHERE codigo = $1 AND activo`, [c]);
     if (!rows[0]) throw noEncontrado('El producto');
     return rows[0];

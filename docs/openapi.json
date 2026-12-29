@@ -1,0 +1,4116 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de POS Almacén",
+    "version": "0.1.0",
+    "description": "API del punto de venta. Los montos son enteros en pesos chilenos con IVA incluido y las fechas van en UTC (ISO 8601).\n\nPara probarla aquí mismo, ejecuta primero **Iniciar sesión** con el usuario de ejemplo: el navegador guarda la cookie y la envía sola en las demás. Para las rutas de administrador usa `jorge` / `demo-admin-123`.\n\nTodos los errores tienen la misma forma: `error` es un mensaje para mostrar y `codigo` es estable, para que un programa decida qué hacer."
+  },
+  "tags": [
+    {
+      "name": "Sesión",
+      "description": "Entrar, salir y saber quién está usando la caja. La sesión viaja en la cookie `pos_sesion`, que JavaScript no puede leer."
+    },
+    {
+      "name": "Productos",
+      "description": "Catálogo y stock. Cada cambio de stock guarda quién, cuándo y por qué."
+    },
+    {
+      "name": "Caja",
+      "description": "Turnos: apertura con fondo inicial y cierre con arqueo."
+    },
+    {
+      "name": "Ventas",
+      "description": "Vender, consultar boletas y anular con nota de crédito."
+    },
+    {
+      "name": "Reportes",
+      "description": "Resumen del día y bitácora de auditoría."
+    },
+    {
+      "name": "Usuarios",
+      "description": "Cajeros y administradores."
+    },
+    {
+      "name": "Sistema",
+      "description": "Datos del almacén y estado del servidor."
+    }
+  ],
+  "paths": {
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Iniciar sesión",
+        "description": "Responde con la cookie `pos_sesion` (`httpOnly`, `SameSite=Strict`), y el navegador la envía sola en las siguientes peticiones.\n\nUsuario inexistente, clave mala, cuenta desactivada y cuenta bloqueada responden **lo mismo**, para no revelar qué usuarios existen. Tras 5 fallos la cuenta se bloquea 15 minutos.\n\n**Quién:** cualquiera, sin sesión.",
+        "operationId": "postAuthLogin",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "usuario": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "usuario",
+                  "password"
+                ]
+              },
+              "examples": {
+                "Cajera de la demo": {
+                  "value": {
+                    "usuario": "camila",
+                    "password": "demo-cajera-123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "usuario": {
+                      "type": "string"
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "rol": {
+                      "type": "string",
+                      "enum": [
+                        "cajero",
+                        "admin"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "usuario",
+                    "nombre",
+                    "rol"
+                  ]
+                },
+                "example": {
+                  "id": 2,
+                  "usuario": "camila",
+                  "nombre": "Camila Rojas",
+                  "rol": "cajero"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "password",
+                          "mensaje": "Demasiado pequeño: se esperaba que texto tuviera >=1 caracteres"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`credenciales`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "credenciales": {
+                    "value": {
+                      "error": "Usuario o contraseña incorrectos. Tras 5 intentos fallidos la cuenta se bloquea 15 minutos",
+                      "codigo": "credenciales"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`demasiados_intentos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "demasiados_intentos": {
+                    "value": {
+                      "error": "Demasiados intentos desde este equipo. Espera un minuto y vuelve a intentar",
+                      "codigo": "demasiados_intentos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Cerrar sesión",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "postAuthLogout",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/yo": {
+      "get": {
+        "tags": [
+          "Sesión"
+        ],
+        "summary": "Usuario de la sesión",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "getAuthYo",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSesion"
+                },
+                "example": {
+                  "id": 2,
+                  "usuario": "camila",
+                  "nombre": "Camila Rojas",
+                  "rol": "cajero",
+                  "caja": "caja-1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/productos": {
+      "get": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Buscar productos",
+        "description": "Busca en nombre, categoría y código. Sin filtros devuelve los productos activos por orden alfabético.\n\n**Quién:** cajero o administrador.",
+        "operationId": "getProductos",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "stock_bajo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "inactivos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Producto"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 2,
+                    "codigo": "7802000002014",
+                    "nombre": "Leche entera 1 L",
+                    "categoria": "Lácteos",
+                    "precio": 1190,
+                    "stock": 48,
+                    "stock_minimo": 12,
+                    "pesable": false,
+                    "es_alcohol": false,
+                    "activo": true,
+                    "stock_bajo": false
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "limite",
+                          "mensaje": "Demasiado grande: se esperaba que número fuera <=500"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Crear un producto",
+        "description": "**Quién:** solo administrador.",
+        "operationId": "postProductos",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo": {
+                    "type": "string"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "categoria": {
+                    "default": "General",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "precio": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "stock_minimo": {
+                    "default": 0,
+                    "type": "number"
+                  },
+                  "pesable": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "es_alcohol": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "stock_inicial": {
+                    "default": 0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "codigo",
+                  "nombre",
+                  "precio"
+                ]
+              },
+              "examples": {
+                "Por unidad": {
+                  "value": {
+                    "codigo": "7801610001196",
+                    "nombre": "Bebida lima limón 1,5 L",
+                    "categoria": "Bebidas",
+                    "precio": 1790,
+                    "stock_inicial": 24
+                  }
+                },
+                "Por kilo": {
+                  "value": {
+                    "codigo": "TOMATE-KG",
+                    "nombre": "Tomate (kg)",
+                    "categoria": "Verduras",
+                    "precio": 1490,
+                    "pesable": true,
+                    "stock_inicial": 12.5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                },
+                "example": {
+                  "id": 29,
+                  "codigo": "7801610001196",
+                  "nombre": "Bebida lima limón 1,5 L",
+                  "categoria": "Bebidas",
+                  "precio": 1790,
+                  "stock": 24,
+                  "stock_minimo": 0,
+                  "pesable": false,
+                  "es_alcohol": false,
+                  "activo": true,
+                  "stock_bajo": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`, `cantidad_no_entera`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "precio",
+                          "mensaje": "Entrada inválida: se esperaba número, recibido indefinido"
+                        }
+                      ]
+                    }
+                  },
+                  "cantidad_no_entera": {
+                    "value": {
+                      "error": "Este producto se vende por unidad: la cantidad debe ser entera",
+                      "codigo": "cantidad_no_entera"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`duplicado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "duplicado": {
+                    "value": {
+                      "error": "Ya existe un registro con ese valor",
+                      "codigo": "duplicado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/productos/codigo/{codigo}": {
+      "get": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Producto por su código de barras",
+        "description": "Valida el dígito verificador: un código mal leído da 400, y uno bien leído que no existe da 404.\n\n**Quién:** cajero o administrador.",
+        "operationId": "getProductosCodigoCodigo",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                },
+                "example": {
+                  "id": 2,
+                  "codigo": "7802000002014",
+                  "nombre": "Leche entera 1 L",
+                  "categoria": "Lácteos",
+                  "precio": 1190,
+                  "stock": 48,
+                  "stock_minimo": 12,
+                  "pesable": false,
+                  "es_alcohol": false,
+                  "activo": true,
+                  "stock_bajo": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "codigo",
+                          "mensaje": "El dígito verificador del EAN-13 no calza"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "El producto no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/productos/{id}": {
+      "patch": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Editar un producto",
+        "description": "Solo los campos enviados cambian. La bitácora guarda el valor anterior y el nuevo. Para dejar de vender un producto sin borrar su historia, usa `activo: false`.\n\n**Quién:** solo administrador.",
+        "operationId": "patchProductosId",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "categoria": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "precio": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "stock_minimo": {
+                    "type": "number"
+                  },
+                  "pesable": {
+                    "type": "boolean"
+                  },
+                  "es_alcohol": {
+                    "type": "boolean"
+                  },
+                  "activo": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "examples": {
+                "Cambiar el precio": {
+                  "value": {
+                    "precio": 1250
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                },
+                "example": {
+                  "id": 2,
+                  "codigo": "7802000002014",
+                  "nombre": "Leche entera 1 L",
+                  "categoria": "Lácteos",
+                  "precio": 1250,
+                  "stock": 48,
+                  "stock_minimo": 12,
+                  "pesable": false,
+                  "es_alcohol": false,
+                  "activo": true,
+                  "stock_bajo": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "",
+                          "mensaje": "No hay cambios"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "El producto no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/productos/{id}/stock": {
+      "post": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Ingresar mercadería o ajustar stock",
+        "description": "Un `ingreso` suma. Un `ajuste` suma o descuenta (cantidad negativa) y exige un motivo: merma, vencido, conteo.\n\n**Quién:** solo administrador.",
+        "operationId": "postProductosIdStock",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "ingreso",
+                      "ajuste"
+                    ]
+                  },
+                  "cantidad": {
+                    "type": "number"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "tipo",
+                  "cantidad"
+                ]
+              },
+              "examples": {
+                "Llegó mercadería": {
+                  "value": {
+                    "tipo": "ingreso",
+                    "cantidad": 24,
+                    "motivo": "Factura 1822"
+                  }
+                },
+                "Producto vencido": {
+                  "value": {
+                    "tipo": "ajuste",
+                    "cantidad": -2,
+                    "motivo": "Vencido"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Producto"
+                },
+                "example": {
+                  "id": 2,
+                  "codigo": "7802000002014",
+                  "nombre": "Leche entera 1 L",
+                  "categoria": "Lácteos",
+                  "precio": 1190,
+                  "stock": 72,
+                  "stock_minimo": 12,
+                  "pesable": false,
+                  "es_alcohol": false,
+                  "activo": true,
+                  "stock_bajo": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`, `cantidad_invalida`, `motivo_requerido`, `cantidad_no_entera`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "cantidad",
+                          "mensaje": "La cantidad no puede ser cero"
+                        }
+                      ]
+                    }
+                  },
+                  "cantidad_invalida": {
+                    "value": {
+                      "error": "Un ingreso debe ser positivo; usa un ajuste para descontar",
+                      "codigo": "cantidad_invalida"
+                    }
+                  },
+                  "motivo_requerido": {
+                    "value": {
+                      "error": "Un ajuste de stock necesita un motivo (merma, vencido, conteo, etc.)",
+                      "codigo": "motivo_requerido"
+                    }
+                  },
+                  "cantidad_no_entera": {
+                    "value": {
+                      "error": "Este producto se vende por unidad: la cantidad debe ser entera",
+                      "codigo": "cantidad_no_entera"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "El producto no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/productos/{id}/movimientos": {
+      "get": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Historial de stock de un producto",
+        "description": "Los últimos 200 movimientos, del más nuevo al más antiguo.\n\n**Quién:** solo administrador.",
+        "operationId": "getProductosIdMovimientos",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovimientoStock"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 160,
+                    "tipo": "venta",
+                    "cantidad": -2,
+                    "stock_resultante": 46,
+                    "motivo": "Boleta 136",
+                    "creado_en": "2026-12-29T15:04:05.000Z",
+                    "usuario": "Camila Rojas"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "id",
+                          "mensaje": "Entrada inválida: se esperaba número, recibido NaN"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caja/actual": {
+      "get": {
+        "tags": [
+          "Caja"
+        ],
+        "summary": "Turno abierto y lo vendido hasta ahora",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "getCajaActual",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "turno": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Turno"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "null si la caja está cerrada"
+                    }
+                  },
+                  "required": [
+                    "turno"
+                  ]
+                },
+                "example": {
+                  "turno": {
+                    "id": 6,
+                    "caja": "caja-1",
+                    "abierto_en": "2026-12-29T12:00:00.000Z",
+                    "abierto_por": "Camila Rojas",
+                    "fondo_inicial": 50000,
+                    "ventas": 2,
+                    "total_vendido": 7630,
+                    "efectivo_ventas": 6150,
+                    "por_medio": {
+                      "efectivo": 6150,
+                      "debito": 1480
+                    },
+                    "devoluciones": 0,
+                    "total_devuelto": 0,
+                    "efectivo_devuelto": 0,
+                    "efectivo_esperado": 56150
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caja/abrir": {
+      "post": {
+        "tags": [
+          "Caja"
+        ],
+        "summary": "Abrir la caja",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "postCajaAbrir",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fondo_inicial": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  }
+                },
+                "required": [
+                  "fondo_inicial"
+                ]
+              },
+              "examples": {
+                "Con sencillo para dar vuelto": {
+                  "value": {
+                    "fondo_inicial": 50000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "turno": {
+                      "$ref": "#/components/schemas/Turno"
+                    }
+                  },
+                  "required": [
+                    "turno"
+                  ]
+                },
+                "example": {
+                  "turno": {
+                    "id": 6,
+                    "caja": "caja-1",
+                    "abierto_en": "2026-12-29T12:00:00.000Z",
+                    "abierto_por": "Camila Rojas",
+                    "fondo_inicial": 50000,
+                    "ventas": 0,
+                    "total_vendido": 0,
+                    "efectivo_ventas": 0,
+                    "por_medio": {},
+                    "devoluciones": 0,
+                    "total_devuelto": 0,
+                    "efectivo_devuelto": 0,
+                    "efectivo_esperado": 50000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "fondo_inicial",
+                          "mensaje": "Demasiado pequeño: se esperaba que número fuera >=0"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`caja_abierta`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "caja_abierta": {
+                    "value": {
+                      "error": "La caja ya está abierta",
+                      "codigo": "caja_abierta"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caja/cerrar": {
+      "post": {
+        "tags": [
+          "Caja"
+        ],
+        "summary": "Cerrar la caja con arqueo",
+        "description": "Compara el efectivo contado con el esperado y guarda los totales: lo que pase después no cambia un cierre. Espera a que terminen las ventas en curso.\n\n**Quién:** cajero o administrador.",
+        "operationId": "postCajaCerrar",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "efectivo_contado": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "notas": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "efectivo_contado"
+                ]
+              },
+              "examples": {
+                "Faltan $150": {
+                  "value": {
+                    "efectivo_contado": 56000,
+                    "notas": "Error al dar vuelto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "caja": {
+                      "type": "string"
+                    },
+                    "abierto_en": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "abierto_por": {
+                      "type": "string"
+                    },
+                    "fondo_inicial": {
+                      "type": "integer"
+                    },
+                    "ventas": {
+                      "type": "integer"
+                    },
+                    "total_vendido": {
+                      "type": "integer"
+                    },
+                    "efectivo_ventas": {
+                      "type": "integer"
+                    },
+                    "por_medio": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "efectivo",
+                          "debito",
+                          "credito",
+                          "transferencia"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "Lo cobrado en cada medio de pago usado"
+                    },
+                    "devoluciones": {
+                      "type": "integer",
+                      "description": "Notas de crédito emitidas en este turno"
+                    },
+                    "total_devuelto": {
+                      "type": "integer"
+                    },
+                    "efectivo_devuelto": {
+                      "type": "integer"
+                    },
+                    "efectivo_esperado": {
+                      "type": "integer",
+                      "description": "fondo_inicial + efectivo_ventas − efectivo_devuelto"
+                    },
+                    "efectivo_contado": {
+                      "type": "integer"
+                    },
+                    "diferencia": {
+                      "type": "integer",
+                      "description": "Contado menos esperado: negativa si falta plata"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "caja",
+                    "abierto_en",
+                    "abierto_por",
+                    "fondo_inicial",
+                    "ventas",
+                    "total_vendido",
+                    "efectivo_ventas",
+                    "por_medio",
+                    "devoluciones",
+                    "total_devuelto",
+                    "efectivo_devuelto",
+                    "efectivo_esperado",
+                    "efectivo_contado",
+                    "diferencia"
+                  ]
+                },
+                "example": {
+                  "id": 6,
+                  "caja": "caja-1",
+                  "abierto_en": "2026-12-29T12:00:00.000Z",
+                  "abierto_por": "Camila Rojas",
+                  "fondo_inicial": 50000,
+                  "ventas": 2,
+                  "total_vendido": 7630,
+                  "efectivo_ventas": 6150,
+                  "por_medio": {
+                    "efectivo": 6150,
+                    "debito": 1480
+                  },
+                  "devoluciones": 0,
+                  "total_devuelto": 0,
+                  "efectivo_devuelto": 0,
+                  "efectivo_esperado": 56150,
+                  "efectivo_contado": 56000,
+                  "diferencia": -150
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "efectivo_contado",
+                          "mensaje": "Entrada inválida: se esperaba número, recibido indefinido"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`caja_cerrada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "caja_cerrada": {
+                    "value": {
+                      "error": "La caja no está abierta",
+                      "codigo": "caja_cerrada"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caja/cierres": {
+      "get": {
+        "tags": [
+          "Caja"
+        ],
+        "summary": "Últimos 30 cierres",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "getCajaCierres",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Cierre"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 5,
+                    "caja": "caja-1",
+                    "abierto_en": "2026-12-28T12:00:00.000Z",
+                    "cerrado_en": "2026-12-28T23:00:00.000Z",
+                    "abierto_por": "Camila Rojas",
+                    "cerrado_por": "Camila Rojas",
+                    "fondo_inicial": 50000,
+                    "efectivo_esperado": 92340,
+                    "efectivo_contado": 92340,
+                    "diferencia": 0,
+                    "notas": null,
+                    "total_vendido": 121870,
+                    "total_devuelto": 0,
+                    "efectivo_devuelto": 0
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ventas": {
+      "post": {
+        "tags": [
+          "Ventas"
+        ],
+        "summary": "Registrar una venta",
+        "description": "Los precios salen de la base: un precio enviado en el cuerpo se ignora. En efectivo se redondea según la Ley 20.956 y se calcula el vuelto; con tarjeta se cobra exacto en el terminal, sin ninguna transacción de la base abierta.\n\nSi la venta no se puede confirmar después de cobrar con tarjeta, el cargo se reversa y el mensaje de error lo dice.\n\n**Quién:** cajero o administrador.",
+        "operationId": "postVentas",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lineas": {
+                    "minItems": 1,
+                    "maxItems": 300,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "producto_id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        },
+                        "cantidad": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "maximum": 100000
+                        }
+                      },
+                      "required": [
+                        "producto_id",
+                        "cantidad"
+                      ]
+                    }
+                  },
+                  "medio_pago": {
+                    "type": "string",
+                    "enum": [
+                      "efectivo",
+                      "debito",
+                      "credito",
+                      "transferencia"
+                    ]
+                  },
+                  "recibido": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "alcohol_confirmado": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "lineas",
+                  "medio_pago"
+                ]
+              },
+              "examples": {
+                "Efectivo": {
+                  "value": {
+                    "lineas": [
+                      {
+                        "producto_id": 2,
+                        "cantidad": 2
+                      },
+                      {
+                        "producto_id": 27,
+                        "cantidad": 0.455
+                      }
+                    ],
+                    "medio_pago": "efectivo",
+                    "recibido": 5000
+                  }
+                },
+                "Débito, con alcohol": {
+                  "value": {
+                    "lineas": [
+                      {
+                        "producto_id": 25,
+                        "cantidad": 6
+                      }
+                    ],
+                    "medio_pago": "debito",
+                    "alcohol_confirmado": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Venta"
+                },
+                "example": {
+                  "id": 136,
+                  "folio": 136,
+                  "turno_id": 6,
+                  "usuario_id": 2,
+                  "caja": "caja-1",
+                  "cajero": "Camila Rojas",
+                  "creado_en": "2026-12-29T15:04:05.000Z",
+                  "medio_pago": "efectivo",
+                  "total": 3467,
+                  "neto": 2913,
+                  "iva": 554,
+                  "ajuste_redondeo": 3,
+                  "a_cobrar": 3470,
+                  "recibido": 5000,
+                  "vuelto": 1530,
+                  "codigo_autorizacion": null,
+                  "alcohol_confirmado": false,
+                  "estado": "emitida",
+                  "nota": null,
+                  "boleta_proveedor": "simulado",
+                  "boleta_estado": "simulada",
+                  "boleta_track_id": null,
+                  "nota_credito_folio": null,
+                  "motivo_anulacion": null,
+                  "anulada_en": null,
+                  "monto_devuelto": null,
+                  "reembolso_estado": null,
+                  "lineas": [
+                    {
+                      "producto_id": 2,
+                      "codigo": "7802000002014",
+                      "nombre": "Leche entera 1 L",
+                      "precio_unitario": 1190,
+                      "cantidad": 2,
+                      "subtotal": 2380
+                    },
+                    {
+                      "producto_id": 27,
+                      "codigo": "PAN-KG",
+                      "nombre": "Pan corriente (kg)",
+                      "precio_unitario": 2390,
+                      "cantidad": 0.455,
+                      "subtotal": 1087
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`, `cantidad_no_entera`, `alcohol_sin_confirmar`, `pago_insuficiente`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "lineas",
+                          "mensaje": "La venta no tiene productos"
+                        }
+                      ]
+                    }
+                  },
+                  "cantidad_no_entera": {
+                    "value": {
+                      "error": "Leche entera 1 L se vende por unidad",
+                      "codigo": "cantidad_no_entera"
+                    }
+                  },
+                  "alcohol_sin_confirmar": {
+                    "value": {
+                      "error": "Confirma que el cliente es mayor de 18 años (Ley 19.925)",
+                      "codigo": "alcohol_sin_confirmar"
+                    }
+                  },
+                  "pago_insuficiente": {
+                    "value": {
+                      "error": "El monto recibido es menor que el total",
+                      "codigo": "pago_insuficiente"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`pago_rechazado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "pago_rechazado": {
+                    "value": {
+                      "error": "Tarjeta sin cupo",
+                      "codigo": "pago_rechazado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "El producto 9999 no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`caja_cerrada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "caja_cerrada": {
+                    "value": {
+                      "error": "Abre la caja antes de vender",
+                      "codigo": "caja_cerrada"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`terminal_sin_respuesta`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "terminal_sin_respuesta": {
+                    "value": {
+                      "error": "No hubo respuesta del terminal de pago. Revisa en el terminal si el cobro pasó antes de reintentar",
+                      "codigo": "terminal_sin_respuesta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`sin_folios`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "sin_folios": {
+                    "value": {
+                      "error": "No quedan folios autorizados. Pide un CAF nuevo al SII",
+                      "codigo": "sin_folios"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Ventas"
+        ],
+        "summary": "Boletas de un día",
+        "description": "**Quién:** solo administrador.",
+        "operationId": "getVentas",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VentaResumida"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 136,
+                    "folio": 136,
+                    "creado_en": "2026-12-29T15:04:05.000Z",
+                    "caja": "caja-1",
+                    "cajero": "Camila Rojas",
+                    "medio_pago": "efectivo",
+                    "a_cobrar": 3470,
+                    "items": 2,
+                    "estado": "emitida",
+                    "motivo_anulacion": null,
+                    "nota_credito_folio": null
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "fecha",
+                          "mensaje": "Usa una fecha real con formato AAAA-MM-DD"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ventas/ultima": {
+      "get": {
+        "tags": [
+          "Ventas"
+        ],
+        "summary": "Última boleta de esta caja",
+        "description": "Para reimprimir (tecla F9).\n\n**Quién:** cajero o administrador.",
+        "operationId": "getVentasUltima",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Venta"
+                },
+                "example": {
+                  "id": 136,
+                  "folio": 136,
+                  "turno_id": 6,
+                  "usuario_id": 2,
+                  "caja": "caja-1",
+                  "cajero": "Camila Rojas",
+                  "creado_en": "2026-12-29T15:04:05.000Z",
+                  "medio_pago": "efectivo",
+                  "total": 3467,
+                  "neto": 2913,
+                  "iva": 554,
+                  "ajuste_redondeo": 3,
+                  "a_cobrar": 3470,
+                  "recibido": 5000,
+                  "vuelto": 1530,
+                  "codigo_autorizacion": null,
+                  "alcohol_confirmado": false,
+                  "estado": "emitida",
+                  "nota": null,
+                  "boleta_proveedor": "simulado",
+                  "boleta_estado": "simulada",
+                  "boleta_track_id": null,
+                  "nota_credito_folio": null,
+                  "motivo_anulacion": null,
+                  "anulada_en": null,
+                  "monto_devuelto": null,
+                  "reembolso_estado": null,
+                  "lineas": [
+                    {
+                      "producto_id": 2,
+                      "codigo": "7802000002014",
+                      "nombre": "Leche entera 1 L",
+                      "precio_unitario": 1190,
+                      "cantidad": 2,
+                      "subtotal": 2380
+                    },
+                    {
+                      "producto_id": 27,
+                      "codigo": "PAN-KG",
+                      "nombre": "Pan corriente (kg)",
+                      "precio_unitario": 2390,
+                      "cantidad": 0.455,
+                      "subtotal": 1087
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "La última venta no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ventas/{id}": {
+      "get": {
+        "tags": [
+          "Ventas"
+        ],
+        "summary": "Detalle de una venta",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "getVentasId",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Venta"
+                },
+                "example": {
+                  "id": 136,
+                  "folio": 136,
+                  "turno_id": 6,
+                  "usuario_id": 2,
+                  "caja": "caja-1",
+                  "cajero": "Camila Rojas",
+                  "creado_en": "2026-12-29T15:04:05.000Z",
+                  "medio_pago": "efectivo",
+                  "total": 3467,
+                  "neto": 2913,
+                  "iva": 554,
+                  "ajuste_redondeo": 3,
+                  "a_cobrar": 3470,
+                  "recibido": 5000,
+                  "vuelto": 1530,
+                  "codigo_autorizacion": null,
+                  "alcohol_confirmado": false,
+                  "estado": "emitida",
+                  "nota": null,
+                  "boleta_proveedor": "simulado",
+                  "boleta_estado": "simulada",
+                  "boleta_track_id": null,
+                  "nota_credito_folio": null,
+                  "motivo_anulacion": null,
+                  "anulada_en": null,
+                  "monto_devuelto": null,
+                  "reembolso_estado": null,
+                  "lineas": [
+                    {
+                      "producto_id": 2,
+                      "codigo": "7802000002014",
+                      "nombre": "Leche entera 1 L",
+                      "precio_unitario": 1190,
+                      "cantidad": 2,
+                      "subtotal": 2380
+                    },
+                    {
+                      "producto_id": 27,
+                      "codigo": "PAN-KG",
+                      "nombre": "Pan corriente (kg)",
+                      "precio_unitario": 2390,
+                      "cantidad": 0.455,
+                      "subtotal": 1087
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "id",
+                          "mensaje": "Entrada inválida: se esperaba número, recibido NaN"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "La venta no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ventas/{id}/anular": {
+      "post": {
+        "tags": [
+          "Ventas"
+        ],
+        "summary": "Anular una boleta con nota de crédito",
+        "description": "Emite una nota de crédito (DTE 61) que referencia la boleta; la venta original no se modifica. El stock vuelve y la devolución se registra en el turno abierto.\n\n`reembolso_estado: pendiente` significa que hay que devolver el dinero a mano.\n\n**Quién:** solo administrador.",
+        "operationId": "postVentasIdAnular",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "motivo"
+                ]
+              },
+              "examples": {
+                "Cliente se arrepintió": {
+                  "value": {
+                    "motivo": "Cliente devolvió los productos"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Venta"
+                },
+                "example": {
+                  "id": 136,
+                  "folio": 136,
+                  "turno_id": 6,
+                  "usuario_id": 2,
+                  "caja": "caja-1",
+                  "cajero": "Camila Rojas",
+                  "creado_en": "2026-12-29T15:04:05.000Z",
+                  "medio_pago": "efectivo",
+                  "total": 3467,
+                  "neto": 2913,
+                  "iva": 554,
+                  "ajuste_redondeo": 3,
+                  "a_cobrar": 3470,
+                  "recibido": 5000,
+                  "vuelto": 1530,
+                  "codigo_autorizacion": null,
+                  "alcohol_confirmado": false,
+                  "estado": "anulada",
+                  "nota": null,
+                  "boleta_proveedor": "simulado",
+                  "boleta_estado": "simulada",
+                  "boleta_track_id": null,
+                  "nota_credito_folio": 1,
+                  "motivo_anulacion": "Cliente devolvió los productos",
+                  "anulada_en": "2026-12-29T15:20:00.000Z",
+                  "monto_devuelto": 3470,
+                  "reembolso_estado": "hecho",
+                  "lineas": [
+                    {
+                      "producto_id": 2,
+                      "codigo": "7802000002014",
+                      "nombre": "Leche entera 1 L",
+                      "precio_unitario": 1190,
+                      "cantidad": 2,
+                      "subtotal": 2380
+                    },
+                    {
+                      "producto_id": 27,
+                      "codigo": "PAN-KG",
+                      "nombre": "Pan corriente (kg)",
+                      "precio_unitario": 2390,
+                      "cantidad": 0.455,
+                      "subtotal": 1087
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "motivo",
+                          "mensaje": "Indica el motivo"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "La venta no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ya_anulada`, `caja_cerrada`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ya_anulada": {
+                    "value": {
+                      "error": "La boleta ya está anulada",
+                      "codigo": "ya_anulada"
+                    }
+                  },
+                  "caja_cerrada": {
+                    "value": {
+                      "error": "Abre la caja para anular: la devolución se registra en el turno abierto",
+                      "codigo": "caja_cerrada"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`sin_folios`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "sin_folios": {
+                    "value": {
+                      "error": "No quedan folios autorizados. Pide un CAF nuevo al SII",
+                      "codigo": "sin_folios"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reportes/dia": {
+      "get": {
+        "tags": [
+          "Reportes"
+        ],
+        "summary": "Resumen de ventas de un día",
+        "description": "Las notas de crédito descuentan en el día en que se emiten: anular hoy una boleta de ayer no cambia el reporte de ayer.\n\n**Quién:** solo administrador.",
+        "operationId": "getReportesDia",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporteDia"
+                },
+                "example": {
+                  "ventas": 22,
+                  "total": 131450,
+                  "iva": 20988,
+                  "anuladas": 0,
+                  "ticket_promedio": 5975,
+                  "por_medio": [
+                    {
+                      "medio_pago": "efectivo",
+                      "ventas": 12,
+                      "total": 74300
+                    },
+                    {
+                      "medio_pago": "debito",
+                      "ventas": 10,
+                      "total": 57150
+                    }
+                  ],
+                  "mas_vendidos": [
+                    {
+                      "nombre": "Queso mantecoso (kg)",
+                      "cantidad": 1.834,
+                      "total": 21990
+                    }
+                  ],
+                  "por_hora": [
+                    {
+                      "hora": 9,
+                      "total": 18450
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "fecha",
+                          "mensaje": "Usa una fecha real con formato AAAA-MM-DD"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bitacora": {
+      "get": {
+        "tags": [
+          "Reportes"
+        ],
+        "summary": "Bitácora de auditoría",
+        "description": "Quién hizo qué y cuándo, del más nuevo al más antiguo. Un trigger de PostgreSQL impide modificarla o borrarla.\n\n**Quién:** solo administrador.",
+        "operationId": "getBitacora",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "accion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntradaBitacora"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 310,
+                    "creado_en": "2026-12-29T15:04:05.000Z",
+                    "caja": "caja-1",
+                    "accion": "venta",
+                    "entidad": "venta",
+                    "entidad_id": "136",
+                    "detalle": {
+                      "folio": 136,
+                      "total": 3470,
+                      "medio": "efectivo"
+                    },
+                    "usuario": "Camila Rojas"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "desde",
+                          "mensaje": "Usa una fecha y hora ISO 8601"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usuarios": {
+      "get": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Listar usuarios",
+        "description": "**Quién:** solo administrador.",
+        "operationId": "getUsuarios",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Usuario"
+                  }
+                },
+                "example": [
+                  {
+                    "id": 2,
+                    "usuario": "camila",
+                    "nombre": "Camila Rojas",
+                    "rol": "cajero",
+                    "activo": true,
+                    "bloqueado": false,
+                    "creado_en": "2026-12-01T12:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Crear un usuario",
+        "description": "**Quién:** solo administrador.",
+        "operationId": "postUsuarios",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "usuario": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9._-]{3,32}$"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "rol": {
+                    "type": "string",
+                    "enum": [
+                      "cajero",
+                      "admin"
+                    ]
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "usuario",
+                  "nombre",
+                  "rol",
+                  "password"
+                ]
+              },
+              "examples": {
+                "Cajero": {
+                  "value": {
+                    "usuario": "martina",
+                    "nombre": "Martina Díaz",
+                    "rol": "cajero",
+                    "password": "una-clave-larga"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                },
+                "example": {
+                  "id": 5,
+                  "usuario": "martina",
+                  "nombre": "Martina Díaz",
+                  "rol": "cajero",
+                  "activo": true,
+                  "bloqueado": false,
+                  "creado_en": "2026-12-01T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "usuario",
+                          "mensaje": "Entre 3 y 32 letras minúsculas, números, punto, guion"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`duplicado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "duplicado": {
+                    "value": {
+                      "error": "Ya existe un registro con ese valor",
+                      "codigo": "duplicado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usuarios/{id}": {
+      "patch": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Cambiar nombre, rol o estado",
+        "description": "Desactivar a alguien o cambiar su rol le cierra las sesiones abiertas.\n\n**Quién:** solo administrador.",
+        "operationId": "patchUsuariosId",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "rol": {
+                    "type": "string",
+                    "enum": [
+                      "cajero",
+                      "admin"
+                    ]
+                  },
+                  "activo": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "examples": {
+                "Desactivar": {
+                  "value": {
+                    "activo": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usuario"
+                },
+                "example": {
+                  "id": 2,
+                  "usuario": "camila",
+                  "nombre": "Camila Rojas",
+                  "rol": "cajero",
+                  "activo": false,
+                  "bloqueado": false,
+                  "creado_en": "2026-12-01T12:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`, `auto_bloqueo`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "",
+                          "mensaje": "No hay cambios"
+                        }
+                      ]
+                    }
+                  },
+                  "auto_bloqueo": {
+                    "value": {
+                      "error": "No puedes desactivarte ni quitarte el rol de administrador",
+                      "codigo": "auto_bloqueo"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "El usuario no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usuarios/{id}/contrasena": {
+      "post": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Restablecer la contraseña de otra persona",
+        "description": "Desbloquea la cuenta y cierra sus sesiones.\n\n**Quién:** solo administrador.",
+        "operationId": "postUsuariosIdContrasena",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              },
+              "examples": {
+                "Clave nueva": {
+                  "value": {
+                    "password": "otra-clave-larga"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "password",
+                          "mensaje": "La contraseña debe tener al menos 10 caracteres"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`prohibido`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "prohibido": {
+                    "value": {
+                      "error": "No tienes permiso para esta acción",
+                      "codigo": "prohibido"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`no_encontrado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_encontrado": {
+                    "value": {
+                      "error": "El usuario no existe",
+                      "codigo": "no_encontrado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usuarios/yo/contrasena": {
+      "post": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Cambiar la propia contraseña",
+        "description": "**Quién:** cajero o administrador.",
+        "operationId": "postUsuariosYoContrasena",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actual": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "nueva": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "actual",
+                  "nueva"
+                ]
+              },
+              "examples": {
+                "Clave nueva": {
+                  "value": {
+                    "actual": "demo-cajera-123",
+                    "nueva": "mi-clave-nueva-1"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`datos_invalidos`, `credenciales`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "datos_invalidos": {
+                    "value": {
+                      "error": "Datos inválidos",
+                      "codigo": "datos_invalidos",
+                      "detalle": [
+                        {
+                          "campo": "nueva",
+                          "mensaje": "La contraseña debe tener al menos 10 caracteres"
+                        }
+                      ]
+                    }
+                  },
+                  "credenciales": {
+                    "value": {
+                      "error": "La contraseña actual no es correcta",
+                      "codigo": "credenciales"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/empresa": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Datos del almacén para la boleta",
+        "description": "También dice si la boleta y los pagos son reales o simulados.\n\n**Quién:** cajero o administrador.",
+        "operationId": "getEmpresa",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "razon_social": {
+                      "type": "string"
+                    },
+                    "rut": {
+                      "type": "string"
+                    },
+                    "giro": {
+                      "type": "string"
+                    },
+                    "direccion": {
+                      "type": "string"
+                    },
+                    "comuna": {
+                      "type": "string"
+                    },
+                    "boleta": {
+                      "type": "object",
+                      "properties": {
+                        "proveedor": {
+                          "type": "string"
+                        },
+                        "valida_ante_sii": {
+                          "type": "boolean",
+                          "description": "Si es false, la boleta debe decir que es una demostración"
+                        }
+                      },
+                      "required": [
+                        "proveedor",
+                        "valida_ante_sii"
+                      ]
+                    },
+                    "pagos": {
+                      "type": "object",
+                      "properties": {
+                        "proveedor": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "proveedor"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "razon_social",
+                    "rut",
+                    "giro",
+                    "direccion",
+                    "comuna",
+                    "boleta",
+                    "pagos"
+                  ]
+                },
+                "example": {
+                  "razon_social": "Almacén La Esquina",
+                  "rut": "76.123.456-7",
+                  "giro": "Venta al por menor de alimentos",
+                  "direccion": "Av. Ejemplo 1234",
+                  "comuna": "Ñuñoa",
+                  "boleta": {
+                    "proveedor": "simulado",
+                    "valida_ante_sii": false
+                  },
+                  "pagos": {
+                    "proveedor": "simulado"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`no_autenticado`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "no_autenticado": {
+                    "value": {
+                      "error": "Debes iniciar sesión",
+                      "codigo": "no_autenticado"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/salud": {
+      "get": {
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Estado del servidor y la base",
+        "description": "**Quién:** cualquiera, sin sesión.",
+        "operationId": "getSalud",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Listo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "$ref": "#/components/schemas/Error"
+      },
+      "UsuarioSesion": {
+        "$ref": "#/components/schemas/UsuarioSesion"
+      },
+      "Producto": {
+        "$ref": "#/components/schemas/Producto"
+      },
+      "MovimientoStock": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "ingreso",
+              "ajuste",
+              "venta",
+              "anulacion"
+            ]
+          },
+          "cantidad": {
+            "type": "number",
+            "description": "Negativa cuando sale stock"
+          },
+          "stock_resultante": {
+            "type": "number",
+            "description": "Unidades, o kilos con hasta 3 decimales"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usuario": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "cantidad",
+          "stock_resultante",
+          "motivo",
+          "creado_en",
+          "usuario"
+        ]
+      },
+      "Turno": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "caja": {
+            "type": "string"
+          },
+          "abierto_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "abierto_por": {
+            "type": "string"
+          },
+          "fondo_inicial": {
+            "type": "integer"
+          },
+          "ventas": {
+            "type": "integer"
+          },
+          "total_vendido": {
+            "type": "integer"
+          },
+          "efectivo_ventas": {
+            "type": "integer"
+          },
+          "por_medio": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "efectivo",
+                "debito",
+                "credito",
+                "transferencia"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Lo cobrado en cada medio de pago usado"
+          },
+          "devoluciones": {
+            "type": "integer",
+            "description": "Notas de crédito emitidas en este turno"
+          },
+          "total_devuelto": {
+            "type": "integer"
+          },
+          "efectivo_devuelto": {
+            "type": "integer"
+          },
+          "efectivo_esperado": {
+            "type": "integer",
+            "description": "fondo_inicial + efectivo_ventas − efectivo_devuelto"
+          }
+        },
+        "required": [
+          "id",
+          "caja",
+          "abierto_en",
+          "abierto_por",
+          "fondo_inicial",
+          "ventas",
+          "total_vendido",
+          "efectivo_ventas",
+          "por_medio",
+          "devoluciones",
+          "total_devuelto",
+          "efectivo_devuelto",
+          "efectivo_esperado"
+        ]
+      },
+      "Cierre": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "caja": {
+            "type": "string"
+          },
+          "abierto_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cerrado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "abierto_por": {
+            "type": "string"
+          },
+          "cerrado_por": {
+            "type": "string"
+          },
+          "fondo_inicial": {
+            "type": "integer"
+          },
+          "efectivo_esperado": {
+            "type": "integer"
+          },
+          "efectivo_contado": {
+            "type": "integer"
+          },
+          "diferencia": {
+            "type": "integer"
+          },
+          "notas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_vendido": {
+            "type": "integer"
+          },
+          "total_devuelto": {
+            "type": "integer"
+          },
+          "efectivo_devuelto": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "caja",
+          "abierto_en",
+          "cerrado_en",
+          "abierto_por",
+          "cerrado_por",
+          "fondo_inicial",
+          "efectivo_esperado",
+          "efectivo_contado",
+          "diferencia",
+          "notas",
+          "total_vendido",
+          "total_devuelto",
+          "efectivo_devuelto"
+        ]
+      },
+      "Venta": {
+        "$ref": "#/components/schemas/Venta"
+      },
+      "LineaVenta": {
+        "type": "object",
+        "properties": {
+          "producto_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "precio_unitario": {
+            "type": "integer"
+          },
+          "cantidad": {
+            "type": "number",
+            "description": "Unidades, o kilos con hasta 3 decimales"
+          },
+          "subtotal": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "producto_id",
+          "codigo",
+          "nombre",
+          "precio_unitario",
+          "cantidad",
+          "subtotal"
+        ]
+      },
+      "VentaResumida": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "folio": {
+            "type": "integer"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "caja": {
+            "type": "string"
+          },
+          "cajero": {
+            "type": "string"
+          },
+          "medio_pago": {
+            "type": "string",
+            "enum": [
+              "efectivo",
+              "debito",
+              "credito",
+              "transferencia"
+            ]
+          },
+          "a_cobrar": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "integer",
+            "description": "Cantidad de líneas"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "emitida",
+              "anulada"
+            ]
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nota_credito_folio": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "folio",
+          "creado_en",
+          "caja",
+          "cajero",
+          "medio_pago",
+          "a_cobrar",
+          "items",
+          "estado",
+          "motivo_anulacion",
+          "nota_credito_folio"
+        ]
+      },
+      "ReporteDia": {
+        "$ref": "#/components/schemas/ReporteDia"
+      },
+      "EntradaBitacora": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "caja": {
+            "type": "string"
+          },
+          "accion": {
+            "type": "string"
+          },
+          "entidad": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entidad_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detalle": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "usuario": {
+            "description": "null en un intento de ingreso con un usuario que no existe",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "creado_en",
+          "caja",
+          "accion",
+          "entidad",
+          "entidad_id",
+          "detalle",
+          "usuario"
+        ]
+      },
+      "Usuario": {
+        "$ref": "#/components/schemas/Usuario"
+      }
+    },
+    "securitySchemes": {
+      "sesion": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pos_sesion",
+        "description": "La entrega /api/auth/login"
+      }
+    }
+  }
+}

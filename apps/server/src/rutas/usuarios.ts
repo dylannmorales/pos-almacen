@@ -4,13 +4,14 @@ import { hashearContrasena, validarContrasena, verificarContrasena } from '../au
 import { cerrarSesionesDeUsuario } from '../auth/sesiones.js';
 import { registrar } from '../bitacora.js';
 import { ErrorApi, noEncontrado } from '../errores.js';
+import { paramId } from '../validacion.js';
 
 const contrasena = z.string().superRefine((v, ctx) => {
   const error = validarContrasena(v);
   if (error) ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
 });
 
-const nuevoUsuario = z.object({
+export const nuevoUsuario = z.object({
   usuario: z
     .string()
     .trim()
@@ -21,7 +22,7 @@ const nuevoUsuario = z.object({
   password: contrasena,
 });
 
-const cambioUsuario = z
+export const cambioUsuario = z
   .object({
     nombre: z.string().trim().min(1).max(80),
     rol: z.enum(['cajero', 'admin']),
@@ -30,7 +31,8 @@ const cambioUsuario = z
   .partial()
   .refine((o) => Object.keys(o).length > 0, 'No hay cambios');
 
-const paramId = z.object({ id: z.coerce.number().int().positive() });
+export const cuerpoContrasenaPropia = z.object({ actual: z.string().max(128), nueva: contrasena });
+export const cuerpoContrasena = z.object({ password: contrasena });
 
 const columnas = 'id, usuario, nombre, rol, activo, (bloqueado_hasta > now()) IS TRUE AS bloqueado, creado_en';
 
@@ -49,7 +51,7 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
 
   // Cambiar la propia contraseña: cualquier usuario con sesión.
   app.post('/yo/contrasena', { preHandler: app.requerirSesion }, async (req) => {
-    const { actual, nueva } = z.object({ actual: z.string().max(128), nueva: contrasena }).parse(req.body);
+    const { actual, nueva } = cuerpoContrasenaPropia.parse(req.body);
     const yo = req.usuario!;
     const { rows } = await pool.query<{ password_hash: string }>('SELECT password_hash FROM usuarios WHERE id = $1', [yo.id]);
     if (!rows[0] || !(await verificarContrasena(rows[0].password_hash, actual))) {
@@ -111,7 +113,7 @@ export const rutasUsuarios: FastifyPluginAsync = async (app) => {
   // Un administrador asigna una contraseña nueva (olvido o bloqueo). Cierra las sesiones abiertas.
   app.post('/:id/contrasena', { preHandler: app.requerirAdmin }, async (req) => {
     const { id } = paramId.parse(req.params);
-    const { password } = z.object({ password: contrasena }).parse(req.body);
+    const { password } = cuerpoContrasena.parse(req.body);
     const { rowCount } = await pool.query(
       'UPDATE usuarios SET password_hash = $2, intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = $1',
       [id, await hashearContrasena(password)],

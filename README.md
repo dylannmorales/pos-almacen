@@ -156,27 +156,13 @@ La prueba de punta a punta necesita `npm run build` antes y un navegador. Para u
 
 ## API
 
-| Método | Ruta | Quién | Para qué |
-| --- | --- | --- | --- |
-| POST | `/api/auth/login` | todos | Iniciar sesión |
-| POST | `/api/auth/logout` | con sesión | Cerrar sesión |
-| GET | `/api/auth/yo` | con sesión | Usuario actual |
-| GET | `/api/productos?q=&stock_bajo=true` | con sesión | Buscar productos |
-| GET | `/api/productos/codigo/:codigo` | con sesión | Producto escaneado |
-| POST | `/api/productos` | admin | Crear producto (con stock inicial) |
-| PATCH | `/api/productos/:id` | admin | Editar precio, nombre, mínimo, etc. |
-| POST | `/api/productos/:id/stock` | admin | Ingreso de mercadería o ajuste con motivo |
-| GET | `/api/productos/:id/movimientos` | admin | Historial de stock |
-| GET/POST/PATCH | `/api/usuarios` | admin | Administrar usuarios |
-| POST | `/api/usuarios/:id/contrasena` | admin | Restablecer contraseña |
-| POST | `/api/usuarios/yo/contrasena` | con sesión | Cambiar la propia contraseña |
-| GET | `/api/caja/actual` | con sesión | Turno abierto y lo vendido |
-| POST | `/api/caja/abrir` · `/api/caja/cerrar` | con sesión | Apertura con fondo y cierre con arqueo |
-| POST | `/api/ventas` | con sesión | Registrar una venta (precios desde la base; el cobro con tarjeta va fuera de la transacción) |
-| GET | `/api/ventas?fecha=` · `/api/ventas/:id` | admin · con sesión | Boletas del día y detalle |
-| POST | `/api/ventas/:id/anular` | admin | Anular con nota de crédito; el stock vuelve y la devolución se descuenta de la caja abierta |
-| GET | `/api/reportes/dia?fecha=` | admin | Totales, medios de pago, más vendidos, por hora |
-| GET | `/api/bitacora` | admin | Bitácora de auditoría |
+28 endpoints documentados con ejemplos, permisos y cada error posible: **[docs/API.md](docs/API.md)**.
+
+Con la demo corriendo, http://localhost:3000/api/docs muestra lo mismo en Swagger y permite probar cada llamada contra el almacén de ejemplo.
+
+![Documentación de la API en Swagger](docs/capturas/10-api.png)
+
+La documentación no se puede desactualizar sin que el CI lo note: los cuerpos de entrada salen de los mismos esquemas de Zod que validan cada petición, y [una prueba de contrato](apps/server/test/contrato.test.ts) hace cada llamada contra el servidor real y comprueba que la respuesta y los errores sean los documentados. Tras cambiar un endpoint, `npm run docs:api` regenera los archivos.
 
 ## Seguridad
 

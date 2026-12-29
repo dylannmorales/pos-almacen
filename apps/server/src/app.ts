@@ -2,7 +2,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
+import { es } from 'zod/locales';
 import type { Config } from './config.js';
 import type { Pool } from './db/pool.js';
 import { buscarSesion, type UsuarioSesion } from './auth/sesiones.js';
@@ -16,7 +17,11 @@ import { rutasVentas } from './rutas/ventas.js';
 import { rutasReportes } from './rutas/reportes.js';
 import { rutasEmpresa } from './rutas/empresa.js';
 import { crearEmisor, enviarPendientes, type EmisorBoletas } from './servicios/boletas.js';
+import { publicarDocumentacion, RUTA_DOCS } from './documentacion/pagina.js';
 import { crearProcesador, type ProcesadorPagos } from './servicios/pagos.js';
+
+// Los mensajes de validación se muestran en la caja: van en español.
+z.config(es());
 
 export const COOKIE_SESION = 'pos_sesion';
 
@@ -27,6 +32,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     pool: Pool;
     config: Config;
+    /** Todas las rutas registradas, como "GET /api/salud". */
+    rutas: string[];
     emisor: EmisorBoletas;
     procesadorPagos: ProcesadorPagos;
     requerirSesion: (req: FastifyRequest) => Promise<void>;
@@ -51,6 +58,10 @@ export async function crearApp(config: Config, pool: Pool, servicios: Servicios 
 
   app.decorate('pool', pool);
   app.decorate('config', config);
+  app.decorate('rutas', []);
+  app.addHook('onRoute', ({ method, url }) => {
+    for (const m of [method].flat()) if (m !== 'HEAD') app.rutas.push(`${m} ${url.replace(/(?<=.)\/$/, '')}`);
+  });
   app.decorate('emisor', servicios.emisor ?? crearEmisor(config.BOLETA_PROVEEDOR));
   app.decorate('procesadorPagos', servicios.procesadorPagos ?? crearProcesador(config.PAGO_PROVEEDOR));
   app.decorateRequest('usuario', null);
@@ -83,14 +94,16 @@ export async function crearApp(config: Config, pool: Pool, servicios: Servicios 
     req.usuario = token ? await buscarSesion(pool, token) : null;
   });
 
-  app.addHook('onSend', async (_req, reply: FastifyReply) => {
+  app.addHook('onSend', async (req, reply: FastifyReply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cache-Control', 'no-store');
+    // Swagger UI pone estilos en línea; solo su página los puede usar.
+    const estilos = req.url.startsWith(RUTA_DOCS) ? " style-src 'self' 'unsafe-inline';" : '';
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      `default-src 'self';${estilos} img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
     );
   });
 
@@ -117,6 +130,10 @@ export async function crearApp(config: Config, pool: Pool, servicios: Servicios 
     if (pgCodigo === '23505') {
       return reply.status(409).send({ error: 'Ya existe un registro con ese valor', codigo: 'duplicado' });
     }
+    // Clase 22 de PostgreSQL: un dato que no cabe en su columna (un total gigante, un carácter nulo).
+    if (pgCodigo?.startsWith('22')) {
+      return reply.status(400).send({ error: 'Un valor está fuera de rango', codigo: 'datos_invalidos' });
+    }
     const status = (error as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
       return reply.status(status).send({ error: (error as Error).message, codigo: 'peticion_invalida' });
@@ -138,6 +155,9 @@ export async function crearApp(config: Config, pool: Pool, servicios: Servicios 
   await app.register(rutasVentas, { prefix: '/api/ventas' });
   await app.register(rutasReportes, { prefix: '/api/reportes' });
   await app.register(rutasEmpresa, { prefix: '/api/empresa' });
+
+  // En el almacén no hace falta; en desarrollo y en la demo, sí.
+  if (config.NODE_ENV !== 'production') await publicarDocumentacion(app);
 
   // En producción el mismo servidor entrega la pantalla web compilada.
   if (config.WEB_DIR) {
