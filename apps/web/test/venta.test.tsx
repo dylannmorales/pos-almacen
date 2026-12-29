@@ -63,7 +63,7 @@ describe('alcohol', () => {
     await escanear('CERV');
     expect(screen.getByRole('dialog', { name: 'Venta de alcohol' })).toBeInTheDocument();
     expect(filas()).toHaveLength(0);
-    await usuario.click(screen.getByRole('button', { name: 'Es mayor de 18' }));
+    await usuario.click(screen.getByRole('button', { name: /Es mayor de 18/ }));
     await escanear('CERV');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(filas()[0]).toHaveTextContent('$2.580');
@@ -73,22 +73,50 @@ describe('alcohol', () => {
     const { escanear } = abrir();
     await escanear('CERV');
     // fireEvent no espera nada: si el foco volviera un momento después, el lector perdería dígitos.
-    fireEvent.click(screen.getByRole('button', { name: 'Es mayor de 18' }));
+    fireEvent.click(screen.getByRole('button', { name: /Es mayor de 18/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Código de barras')).toHaveFocus();
   });
 
-  it('al elegir alcohol desde la búsqueda, el foco queda en la confirmación', async () => {
-    const { usuario } = abrir();
+  it('un escaneo con la ventana abierta no confirma la edad, aunque el botón esté elegido', async () => {
+    const { escanear, filas, usuario } = abrir();
+    await escanear('CERV');
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    // Un lector configurado con doble Enter, y luego otro producto.
+    await usuario.keyboard('{Enter}');
+    await usuario.keyboard(`${leche.codigo}{Enter}`);
+    expect(screen.getByRole('alert')).toHaveTextContent('vuelve a escanearlo después');
+    screen.getByRole('button', { name: /Es mayor de 18/ }).focus();
+    await usuario.keyboard(`${leche.codigo}{Enter}`);
+    expect(screen.getByRole('dialog', { name: 'Venta de alcohol' })).toBeInTheDocument();
+    expect(filas()).toHaveLength(0);
+  });
+
+  it('se confirma con F10, o con Tab y Enter', async () => {
+    const { escanear, filas, usuario } = abrir();
+    await escanear('CERV');
+    await usuario.keyboard('{F10}');
+    expect(filas()).toHaveLength(1);
+    await usuario.keyboard('{F8}');
+    await escanear('CERV');
+    await usuario.tab();
+    await usuario.tab();
+    await usuario.keyboard('{Enter}');
+    expect(filas()).toHaveLength(1);
+  });
+
+  it('al elegir alcohol desde la búsqueda, la ventana queda activa y Enter no la confirma', async () => {
+    const { filas, usuario } = abrir();
     await usuario.keyboard('{F3}cerveza{Enter}');
-    await new Promise((listo) => setTimeout(listo, 20));
-    expect(screen.getByRole('button', { name: 'Es mayor de 18' })).toHaveFocus();
+    expect(screen.getByRole('dialog', { name: 'Venta de alcohol' })).toHaveFocus();
+    await usuario.keyboard('{Enter}');
+    expect(filas()).toHaveLength(0);
   });
 
   it('"No vender" no agrega nada', async () => {
     const { escanear, filas, usuario } = abrir();
     await escanear('CERV');
-    await usuario.click(screen.getByRole('button', { name: 'No vender' }));
+    await usuario.click(screen.getByRole('button', { name: /No vender/ }));
     expect(filas()).toHaveLength(0);
   });
 });

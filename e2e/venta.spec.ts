@@ -39,7 +39,12 @@ test('una venta completa en efectivo, solo con el lector y el teclado', async ({
     await escanear(page, leche.codigo);
     await escanear(page, `3*${cerveza.codigo}`);
     await expect(page.getByRole('dialog', { name: 'Venta de alcohol' })).toBeVisible();
-    await page.keyboard.press('Enter');
+    // Recién abierta no reclama nada: no confunde el Enter que la abrió con otro escaneo.
+    await expect(page.getByRole('alert')).toBeEmpty();
+    // Otro escaneo no puede confirmar la edad por accidente; F10 sí.
+    await escanear(page, leche.codigo);
+    await expect(page.getByRole('alert')).toContainText('vuelve a escanearlo');
+    await page.keyboard.press('F10');
     await expect(page.getByRole('dialog')).toBeHidden();
     await escanear(page, '0,455*PAN-KG');
     await expect(page.locator('.tkt tbody tr')).toHaveCount(3);

@@ -898,6 +898,9 @@ main.pos {
   background: var(--panel);
   box-shadow: var(--sombra-alta);
 }
+#md:focus {
+  outline: none;
+}
 #md.wide {
   width: min(720px, 100%);
 }
