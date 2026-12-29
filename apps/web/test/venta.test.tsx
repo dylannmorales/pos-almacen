@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Contexto } from '../src/App.tsx';
 import { Venta } from '../src/vistas/Venta.tsx';
@@ -67,6 +67,22 @@ describe('alcohol', () => {
     await escanear('CERV');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(filas()[0]).toHaveTextContent('$2.580');
+  });
+
+  it('devuelve el foco al lector en el mismo instante en que se cierra la ventana', async () => {
+    const { escanear } = abrir();
+    await escanear('CERV');
+    // fireEvent no espera nada: si el foco volviera un momento después, el lector perdería dígitos.
+    fireEvent.click(screen.getByRole('button', { name: 'Es mayor de 18' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Código de barras')).toHaveFocus();
+  });
+
+  it('al elegir alcohol desde la búsqueda, el foco queda en la confirmación', async () => {
+    const { usuario } = abrir();
+    await usuario.keyboard('{F3}cerveza{Enter}');
+    await new Promise((listo) => setTimeout(listo, 20));
+    expect(screen.getByRole('button', { name: 'Es mayor de 18' })).toHaveFocus();
   });
 
   it('"No vender" no agrega nada', async () => {

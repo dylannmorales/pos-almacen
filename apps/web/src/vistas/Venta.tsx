@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as KE } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KE } from 'react';
 import { calcularTotales, redondearEfectivo, validarCodigo } from '@pos/core';
 import { api, ErrorApi, type MedioPago, type Producto, type Venta as TVenta } from '../api.ts';
 import type { Contexto } from '../App.tsx';
@@ -58,11 +58,8 @@ export function Venta({ ctx }: { ctx: Contexto }) {
   );
   const articulos = lineas.reduce((s, l) => s + (l.p.pesable ? 1 : l.cantidad), 0);
 
-  const enfocar = () => setTimeout(() => scan.current?.focus(), 0);
-  const cerrar = useCallback(() => {
-    setVentana(null);
-    enfocar();
-  }, []);
+  const enfocar = () => scan.current?.focus();
+  const cerrar = useCallback(() => setVentana(null), []);
 
   const agregar = useCallback(
     (p: Producto, cant = 1, confirmado = false) => {
@@ -174,12 +171,13 @@ export function Venta({ ctx }: { ctx: Contexto }) {
     return () => window.removeEventListener('keydown', tecla);
   }, [ventana, accion, lineas.length, sel]);
 
-  // El campo del lector aparece recién cuando se sabe que la caja está abierta: hay que
-  // enfocarlo en ese momento, o el primer escaneo después de entrar se pierde.
-  const cajaAbierta = ctx.turno !== null;
-  useEffect(() => {
-    if (cajaAbierta) enfocar();
-  }, [cajaAbierta]);
+  // El lector escribe donde esté el foco. Tiene que volver al campo en el mismo instante en que
+  // se abre la caja o se cierra una ventana: con un setTimeout, en un PC lento se perdían los
+  // primeros dígitos del siguiente escaneo.
+  const listaParaEscanear = ctx.turno !== null && ventana === null;
+  useLayoutEffect(() => {
+    if (listaParaEscanear) enfocar();
+  }, [listaParaEscanear]);
 
   if (!ctx.turno) {
     return (
