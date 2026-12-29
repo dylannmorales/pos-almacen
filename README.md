@@ -3,11 +3,11 @@
 [![CI](https://github.com/dylannmorales/pos-almacen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dylannmorales/pos-almacen/actions/workflows/ci.yml)
 [![Cobertura](https://raw.githubusercontent.com/dylannmorales/pos-almacen/insignias/cobertura.svg)](#pruebas)
 
-Sistema de punto de venta para almacenes de barrio en Chile: venta con lector de código de barras, boleta electrónica válida ante el SII, pago con tarjeta en terminal integrado, caja con arqueo, inventario y bitácora de auditoría.
+Sistema de punto de venta para almacenes de barrio en Chile: venta con lector de código de barras, caja con arqueo, inventario, reportes y bitácora de auditoría. La boleta electrónica y el pago con tarjeta están **simulados**.
 
-Corre en el PC del almacén (sigue vendiendo si se corta internet) y usa internet solo para emitir boletas y guardar respaldos.
+Está pensado para correr en el PC del almacén y seguir vendiendo aunque se corte internet.
 
-> **Estado:** el sistema funciona completo en **modo demostración**: venta, caja, inventario, reportes y bitácora sobre un servidor real con PostgreSQL. La emisión de boletas ante el SII, el cobro con terminal de pago y la impresora quedan **pendientes a la espera de un cliente**, porque requieren contratos y credenciales a nombre del almacén que los use. Mientras tanto, el sistema usa versiones simuladas de esos servicios, detrás de la misma interfaz que usarán los reales.
+> **Proyecto de portafolio.** No está en uso en un almacén real. Venta, caja, inventario, reportes y bitácora funcionan completos sobre un servidor con PostgreSQL. La emisión de boletas ante el SII y el cobro con terminal son simulados, y no hay conexión con impresora, porque exigen contratos, credenciales y equipos de un almacén real. Las boletas que muestra no tienen validez tributaria.
 
 ![Una venta completa: escanear, cobrar en efectivo y boleta](docs/venta.gif)
 
@@ -25,11 +25,11 @@ Más capturas en [docs/capturas](docs/capturas).
 
 | Decisión | Por qué |
 | --- | --- |
-| **Servidor local en el PC del almacén**, no en la nube | Un almacén no puede dejar de vender porque se cayó internet. Internet solo se usa para enviar boletas al SII y respaldos. |
+| **Servidor local en el PC del almacén**, no en la nube | Un almacén no puede dejar de vender porque se cayó internet. Internet solo haría falta para enviar las boletas al SII, hoy simulado. |
 | **TypeScript de punta a punta** (Node.js, Fastify, React) | Un solo lenguaje y tipos compartidos entre la API y la pantalla. Las reglas de negocio viven en `packages/core`, sin dependencias, y se prueban aisladas. |
 | **PostgreSQL** con migraciones SQL propias | Transacciones, restricciones y triggers hacen cumplir las reglas en la base, no solo en el código: por ejemplo, la bitácora no se puede editar ni borrar. El stock sí puede quedar negativo a propósito, porque un error de inventario no debe impedir vender. |
 | **La venta en tres pasos:** pendiente, cobro, confirmación | El cobro con tarjeta puede tardar y fallar, así que nunca ocurre con una transacción abierta. Si la confirmación falla después de cobrar, el cargo se reversa y queda registrado. [Detalle](#cómo-se-hace-una-venta). |
-| **Bandeja de salida al SII** con reintentos | La venta se completa aunque no haya internet (modo contingencia) y la boleta se envía después. El folio se toma dentro de la transacción, así no quedan saltos. |
+| **Bandeja de salida al SII** con reintentos | La venta se completa aunque no haya internet (modo contingencia) y la boleta se envía después (hoy, al emisor simulado). El folio se toma dentro de la transacción, así no quedan saltos. |
 | **Anular emite una nota de crédito** (DTE 61) | La venta original nunca se modifica, como exige el SII, y la devolución entra en la caja abierta: un cierre de caja ya hecho no cambia. |
 | **Servicios externos detrás de interfaces** (`EmisorBoletas`, `ProcesadorPagos`) | Hoy usan versiones simuladas. Conectar un proveedor SII real o un terminal Transbank/Getnet es agregar una implementación y cambiar una variable de entorno, sin tocar la venta. |
 | **Seguridad desde el inicio** | Contraseñas con Argon2id (parámetros OWASP), bloqueo tras intentos fallidos, sesiones con cookie `httpOnly` y solo su hash en la base, validación de cada entrada con Zod y precios siempre leídos de la base. [SECURITY.md](SECURITY.md). |
@@ -43,15 +43,15 @@ Más capturas en [docs/capturas](docs/capturas).
 | --- | --- | --- |
 | 1. Base | Servidor, base de datos, usuarios con contraseña y roles, productos, stock, bitácora | Lista |
 | 2. Venta y caja | Pantalla de venta para PC (teclas F1–F9), ventas, apertura y cierre de caja, reportes, usuarios | Lista |
-| 3. Hardware | Impresora térmica ESC/POS, cajón de dinero, terminal de pago integrado (Transbank o Getnet) | Pendiente, a la espera de cliente |
-| 4. Boleta electrónica | Emisión vía proveedor autorizado por el SII, notas de crédito, cola sin internet | Pendiente, a la espera de cliente |
-| 5. Piloto | Una caja vendiendo en un almacén real, respaldos automáticos | Pendiente, a la espera de cliente |
+| 3. Hardware | Impresora térmica ESC/POS, cajón de dinero, terminal de pago (Transbank o Getnet) | No incluida: requiere equipos y contrato. El pago con tarjeta está simulado |
+| 4. Boleta electrónica | Emisión ante el SII con un proveedor autorizado | Simulada: folios, notas de crédito y cola de envío sin internet ya funcionan; falta el proveedor |
+| 5. Uso real | Una caja vendiendo en un almacén, respaldos automáticos | No incluida |
 
-### Qué necesita un almacén para activar las fases pendientes
+### Qué faltaría para usarlo en un almacén real
 
-No hace falta cambiar código: cada servicio externo se elige con una variable de entorno, y hoy todas apuntan a la versión simulada.
+La venta no cambiaría: cada servicio externo está detrás de una interfaz y se elige con una variable de entorno. Habría que escribir la implementación real de cada uno y contar con:
 
-- **Boleta electrónica:** contratar un [proveedor autorizado por el SII](https://www.sii.cl/servicios_online/3785-proveedores_autorizados_be.html) e inscribirse como emisor. Se agrega su conector y se configuran su URL y clave de API.
+- **Boleta electrónica:** contratar un [proveedor autorizado por el SII](https://www.sii.cl/servicios_online/3785-proveedores_autorizados_be.html) e inscribirse como emisor. Se escribe su conector y se configuran su URL y clave de API.
 - **Pago con tarjeta:** pedir a Transbank o Getnet un terminal integrado conectado por USB o serial al PC de la caja.
 - **Impresora y cajón:** impresora térmica de 80 mm compatible con ESC/POS; el cajón se conecta a la impresora.
 
@@ -168,3 +168,7 @@ La documentación no se puede desactualizar sin que el CI lo note: los cuerpos d
 ## Seguridad
 
 Ver [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Dylann Morales. Puedes usar, modificar y compartir el código si mantienes el aviso de autoría.

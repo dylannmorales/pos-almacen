@@ -10,7 +10,7 @@
 - **CSRF:** la API solo acepta cuerpos JSON y la cookie es `SameSite=Strict`.
 - **Permisos:** cada ruta declara si pide sesión o rol de administrador; un cajero no puede crear productos, ajustar stock, ver la bitácora ni administrar usuarios.
 - **Bitácora:** toda acción relevante (inicios de sesión, cambios de precio con valor anterior y nuevo, ajustes de stock con motivo, cambios de usuarios) se registra con usuario, caja y hora. Un trigger de PostgreSQL impide modificarla o borrarla.
-- **Datos de tarjetas:** el sistema nunca recibe números de tarjeta ni PIN. Los lee el terminal de pago integrado (Transbank o Getnet), que solo devuelve el resultado.
+- **Datos de tarjetas:** el sistema nunca recibe números de tarjeta ni PIN. El cobro con tarjeta hoy es simulado; con un terminal real (Transbank o Getnet), los leería el terminal, que solo devuelve el resultado.
 - **Cobros consistentes:** el cobro con tarjeta ocurre fuera de las transacciones de la base. Si la venta no se puede completar después de cobrar, el cargo se reversa y queda en la bitácora; si la reversa falla, la bitácora lo marca para hacerlo a mano en el terminal.
 - **Secretos:** certificados digitales, folios (CAF) y claves de API van en variables de entorno o archivos fuera del repositorio. El `.gitignore` bloquea `.env`, `*.pfx`, `*.p12`, `*.pem` y `*.key`.
 
