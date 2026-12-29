@@ -34,6 +34,7 @@ Más capturas en [docs/capturas](docs/capturas).
 | **Servicios externos detrás de interfaces** (`EmisorBoletas`, `ProcesadorPagos`) | Hoy usan versiones simuladas. Conectar un proveedor SII real o un terminal Transbank/Getnet es agregar una implementación y cambiar una variable de entorno, sin tocar la venta. |
 | **Seguridad desde el inicio** | Contraseñas con Argon2id (parámetros OWASP), bloqueo tras intentos fallidos, sesiones con cookie `httpOnly` y solo su hash en la base, validación de cada entrada con Zod y precios siempre leídos de la base. [SECURITY.md](SECURITY.md). |
 | **Reglas chilenas con pruebas** | IVA 19%, redondeo del efectivo (Ley 20.956) y dígito verificador EAN tienen pruebas unitarias; la API tiene pruebas de integración contra una base real. |
+| **Reportes por rango de fechas**, no por fecha convertida | Con 300.000 ventas, los reportes pasaron de 347 ms a 6 ms sin agregar índices. [El caso completo, con `EXPLAIN ANALYZE`](docs/OPTIMIZACION.md). |
 | **CI con dos bases**: PostgreSQL 16 y PGlite | GitHub Actions revisa el código con ESLint y Prettier, compila, corre las pruebas en PostgreSQL y en PGlite (la base integrada de la demo), hace una venta completa en un navegador y audita dependencias en cada cambio. Así la demo sin Docker usa exactamente el mismo código. |
 
 ## Hoja de ruta
