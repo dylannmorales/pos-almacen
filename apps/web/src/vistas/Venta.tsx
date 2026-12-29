@@ -174,9 +174,12 @@ export function Venta({ ctx }: { ctx: Contexto }) {
     return () => window.removeEventListener('keydown', tecla);
   }, [ventana, accion, lineas.length, sel]);
 
+  // El campo del lector aparece recién cuando se sabe que la caja está abierta: hay que
+  // enfocarlo en ese momento, o el primer escaneo después de entrar se pierde.
+  const cajaAbierta = ctx.turno !== null;
   useEffect(() => {
-    enfocar();
-  }, []);
+    if (cajaAbierta) enfocar();
+  }, [cajaAbierta]);
 
   if (!ctx.turno) {
     return (
