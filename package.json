@@ -12,7 +12,7 @@
   "scripts": {
     "build": "npm run build -w @pos/core && npm run build -w @pos/server && npm run build -w @pos/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "vitest run",
     "dev": "npm run dev -w @pos/server",
     "dev:web": "npm run dev -w @pos/web",
     "start": "npm run start -w @pos/server",
@@ -25,7 +25,9 @@
     "gif": "node herramientas/gif-venta.mjs",
     "lint": "eslint .",
     "formato": "prettier --write .",
-    "formato:revisar": "prettier --check ."
+    "formato:revisar": "prettier --check .",
+    "cobertura": "vitest run --coverage",
+    "e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

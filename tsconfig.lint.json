@@ -18,6 +18,7 @@
     "apps/*/scripts",
     "apps/*/*.config.ts",
     "e2e",
-    "*.config.ts"
+    "*.config.ts",
+    "*.config.mts"
   ]
 }

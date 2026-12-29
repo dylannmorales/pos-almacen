@@ -10,7 +10,7 @@ export default defineConfig(
   { ignores: ['**/dist/', '**/node_modules/', 'coverage/', 'playwright-report/', 'test-results/', '.demo-db*/'] },
   js.configs.recommended,
   {
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,mts,tsx}'],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: { project: './tsconfig.lint.json', tsconfigRootDir: import.meta.dirname },

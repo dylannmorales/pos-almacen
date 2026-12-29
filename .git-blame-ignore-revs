@@ -1,0 +1,2 @@
+# Commits de solo formato, para que git blame los salte (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+24fbf57a1a5e01577f779020bd30fa8b1a994a86
