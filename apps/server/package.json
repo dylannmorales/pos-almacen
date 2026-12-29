@@ -11,6 +11,7 @@
     "migrar": "tsx scripts/migrar.ts",
     "crear-admin": "tsx scripts/crear-admin.ts",
     "datos-demo": "tsx scripts/datos-demo.ts",
+    "caso:optimizacion": "tsx scripts/caso-optimizacion.ts",
     "docs:api": "tsx scripts/docs-api.ts",
     "test": "vitest run"
   },

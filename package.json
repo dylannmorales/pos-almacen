@@ -21,6 +21,7 @@
     "datos-demo": "npm run datos-demo -w @pos/server",
     "demo": "npm run build && node apps/server/dist/demo.js",
     "demo:postgres": "npm run build && npm run datos-demo && npm start",
+    "caso:optimizacion": "npm run caso:optimizacion -w @pos/server --",
     "docs:api": "npm run docs:api -w @pos/server",
     "capturas": "node herramientas/capturas.mjs",
     "gif": "node herramientas/gif-venta.mjs",

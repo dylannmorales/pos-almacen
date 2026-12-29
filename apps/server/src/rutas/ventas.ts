@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { calcularTotales, calcularVuelto, subtotalLinea, type LineaVenta } from '@pos/core';
+import { enElDia, type CondicionDia } from '../db/dia.js';
 import { registrar } from '../bitacora.js';
 import { enTransaccion, type Cliente, type FilaJson, type Pool } from '../db/pool.js';
 import { enviarPendientes, tomarFolio } from '../servicios/boletas.js';
@@ -55,6 +56,17 @@ export async function leerVenta(db: Pool | Cliente, id: number) {
   );
   return { ...rows[0], lineas: lineas.rows };
 }
+
+export const consultaBoletasDelDia = (dia: CondicionDia = enElDia) => `
+  SELECT v.id, v.folio, v.creado_en, v.caja, v.medio_pago, v.a_cobrar,
+         CASE WHEN nc.id IS NULL THEN v.estado ELSE 'anulada' END AS estado,
+         nc.motivo AS motivo_anulacion, nc.folio AS nota_credito_folio, u.nombre AS cajero,
+         (SELECT count(*)::int FROM venta_lineas l WHERE l.venta_id = v.id) AS items
+    FROM ventas v
+    JOIN usuarios u ON u.id = v.usuario_id
+    LEFT JOIN notas_credito nc ON nc.venta_id = v.id
+   WHERE v.estado = 'emitida' AND ${dia('v.creado_en')}
+   ORDER BY v.creado_en DESC`;
 
 const cajaCerrada = () => new ErrorApi(409, 'Abre la caja antes de vender', 'caja_cerrada');
 
@@ -249,19 +261,7 @@ export const rutasVentas: FastifyPluginAsync = async (app) => {
 
   app.get('/', { preHandler: app.requerirAdmin }, async (req) => {
     const { fecha: f } = filtroDia.parse(req.query);
-    const { rows } = await pool.query<FilaJson>(
-      `SELECT v.id, v.folio, v.creado_en, v.caja, v.medio_pago, v.a_cobrar,
-              CASE WHEN nc.id IS NULL THEN v.estado ELSE 'anulada' END AS estado,
-              nc.motivo AS motivo_anulacion, nc.folio AS nota_credito_folio, u.nombre AS cajero,
-              (SELECT count(*)::int FROM venta_lineas l WHERE l.venta_id = v.id) AS items
-         FROM ventas v
-         JOIN usuarios u ON u.id = v.usuario_id
-         LEFT JOIN notas_credito nc ON nc.venta_id = v.id
-        WHERE v.estado = 'emitida'
-          AND (v.creado_en AT TIME ZONE 'America/Santiago')::date = coalesce($1::date, (now() AT TIME ZONE 'America/Santiago')::date)
-        ORDER BY v.creado_en DESC`,
-      [f ?? null],
-    );
+    const { rows } = await pool.query<FilaJson>(consultaBoletasDelDia(), [f ?? null]);
     return rows;
   });
 
