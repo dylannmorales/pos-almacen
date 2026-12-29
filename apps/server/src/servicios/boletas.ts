@@ -7,7 +7,7 @@
  * internet la venta igual se completa y el documento se reintenta (modo contingencia).
  *
  * Hoy solo existe el emisor simulado. El real (un proveedor autorizado por el SII) es
- * otra implementación de EmisorBoletas, cuando haya un cliente con contrato y credenciales.
+ * otra implementación de EmisorBoletas, y exige el contrato y las credenciales de un almacén.
  */
 import type { Cliente, Pool } from '../db/pool.js';
 import { ErrorApi } from '../errores.js';

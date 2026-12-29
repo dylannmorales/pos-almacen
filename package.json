@@ -1,7 +1,8 @@
 {
   "name": "pos-almacen",
   "private": true,
-  "description": "Punto de venta para almacenes en Chile: lector de código de barras, boleta electrónica, caja y stock.",
+  "description": "Punto de venta para almacenes en Chile: lector de código de barras, boleta electrónica simulada, caja y stock.",
+  "license": "MIT",
   "workspaces": [
     "packages/*",
     "apps/*"

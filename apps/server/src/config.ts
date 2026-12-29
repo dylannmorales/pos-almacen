@@ -9,7 +9,7 @@ const esquema = z.object({
   SESION_HORAS: z.coerce.number().positive().max(24).default(12),
   // Intentos de inicio de sesión por minuto desde una misma IP, sumando todos los usuarios.
   LOGIN_INTENTOS_POR_MINUTO: z.coerce.number().int().positive().default(10),
-  // Servicios externos. Mientras no haya un cliente con contrato, son simulados.
+  // Servicios externos. Solo hay versiones simuladas: las reales exigen contrato y credenciales de un almacén.
   BOLETA_PROVEEDOR: z.enum(['simulado']).default('simulado'),
   PAGO_PROVEEDOR: z.enum(['simulado']).default('simulado'),
   // Carpeta con la pantalla web compilada (apps/web/dist). Vacío: solo API.
