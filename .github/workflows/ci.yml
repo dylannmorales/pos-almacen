@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   pruebas:
+    name: Calidad y pruebas
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -33,11 +34,63 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm run formato:revisar
       - run: npm run build
       - run: npm run typecheck
-      - run: npm test
+      - name: Pruebas con cobertura mínima (PostgreSQL 16)
+        run: npm run cobertura
       - name: Pruebas con PostgreSQL integrado (modo demo)
         run: npm test -w @pos/server
         env:
           DATABASE_URL_TEST: 'pglite://'
       - run: npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: cobertura
+          path: coverage/
+          if-no-files-found: ignore
+
+  e2e:
+    name: Venta completa en el navegador
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: reporte-e2e
+          path: playwright-report/
+
+  insignia:
+    name: Insignia de cobertura
+    if: github.event_name == 'push'
+    needs: pruebas
+    runs-on: ubuntu-latest
+    # Único trabajo que puede escribir, y solo en la rama "insignias", que guarda el SVG del README.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cobertura
+          path: coverage
+      - run: node herramientas/insignia-cobertura.mjs /tmp/cobertura.svg
+      - name: Publicar en la rama insignias
+        run: |
+          git checkout --orphan insignias
+          git rm -rfq --cached .
+          cp /tmp/cobertura.svg cobertura.svg
+          git add -f cobertura.svg
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Actualiza la insignia de cobertura'
+          git push -f origin insignias
